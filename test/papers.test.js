@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { findPapers, fromLab, sentences, readPaper } from '../src/papers.js';
 import { allowed, readToday } from '../src/today.js';
-import { brandView } from '../src/view.js';
+import { brandView, listView } from '../src/view.js';
 
 const at = (affiliation) => ({ authorList: { author: [{ authorAffiliationDetailsList: { authorAffiliation: [{ affiliation }] } }] } });
 const paper = (id, abstractText, o) => ({ source: 'MED', id, title: `Paper ${id}`, pubYear: '2015', journalInfo: { journal: { title: 'J Test' } }, doi: `10.1/${id}`, abstractText, ...at("L'Oréal Research, Paris"), ...o });
@@ -37,6 +37,7 @@ test('papers are stored once and a brand shows those of its owner', async () => 
   await findPapers({ brand: db.brand('group'), db, ai, library }); await findPapers({ brand: db.brand('group'), db, ai, library });
   assert.equal(reads, 1); assert.equal(brandView(db, 'small').science.lab, null, 'not shown before the search is finished');
   db.set('group', { checked_at: 1 });
+  db.seed({ name: 'Small', owner: 'Group', owner_url: 'https://group.example/brands' }); assert.deepEqual({ ...listView(db).owners[0] }, { name: 'Group', url: 'https://group.example/brands' });
   const { lab } = brandView(db, 'small').science; assert.deepEqual([lab.name, lab.total, lab.purposes], ['Group', 1, { food: 1 }]);
 });
 

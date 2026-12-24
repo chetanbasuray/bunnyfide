@@ -48,4 +48,5 @@ function science(db, b) {
   };
 }
 
-export const listView = (db) => ({ brands: db.all(`SELECT * FROM brands WHERE ${SHOWN} ORDER BY name`).map((b) => card(db, b)), steps: STEPS });
+export const listView = (db) => ({ brands: db.all(`SELECT * FROM brands WHERE ${SHOWN} ORDER BY name`).map((b) => card(db, b)), steps: STEPS,
+  owners: db.all('SELECT DISTINCT o.name, b.owner_url url FROM brands b JOIN brands o ON o.slug=b.owner WHERE b.owner_url IS NOT NULL ORDER BY o.name, url') });

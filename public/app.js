@@ -7,7 +7,7 @@ const ICON = {
   camera: 'M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
   back: 'M15 6l-6 6 6 6',
 };
-let STEPS = [], brands = [], stop = () => {};
+let STEPS = [], brands = [], owners = [], stop = () => {};
 
 // Text always goes in as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -350,6 +350,31 @@ function how() {
     el('div', { class: 'two' }), el('h2', {}, 'General reading'), sources([])));
   main.querySelector('.two').replaceWith(Object.assign(askBox(null)));
 }
+/* Where the data comes from */
+function sourcesPage() {
+  document.title = 'Our sources | Bunnyfide';
+  const p = (...t) => el('p', {}, ...t), h = (t) => el('h2', {}, t);
+  main.replaceChildren(el('article', { class: 'prose' },
+    el('h1', {}, 'Our sources'),
+    p('Everything on this site comes from pages and papers that anyone can open. Each quote links to the place it came from, so you can check it yourself.'),
+    h('What brands said in the past'),
+    p(out('https://commoncrawl.org/', 'Common Crawl'), ' is a non-profit that has kept copies of websites since 2008. We read old policy pages from its archive. This is where most of the colours come from.'),
+    p('Its files are hard to open in a browser, so our links go to the closest copy in the ', out('https://web.archive.org/', 'Wayback Machine'), ', run by the Internet Archive. That copy can be from a slightly different day.'),
+    h('What brands say today'),
+    p('Once a month we look for the policy on the brand’s own website. We follow the rules each site sets for automated visitors, and we stay away from sites that refuse them. For those brands we only have older copies.'),
+    h('What scientists published'),
+    p(out('https://europepmc.org/', 'Europe PMC'), ' is a free library of life science papers. We use it to find papers with a company author, and papers by others that mention a brand and animal testing. For company papers we read the summary, not the full text.'),
+    p(out('https://pmc.ncbi.nlm.nih.gov/', 'PubMed Central'), ', from the US National Library of Medicine, gives us the full text of open papers by independent scientists.'),
+    h('Who owns which brand'),
+    p('We show an owner only when we have a page that names the brand. We use the company’s own list of brands where we can.'),
+    el('ul', {}, owners.map((o) => el('li', {}, `${o.name}: `, out(o.url, new URL(o.url).hostname.replace(/^www\./, ''))))),
+    h('Rules and background'),
+    p('These pages are about the whole industry. The question box can use them in its answers.'), sources([]),
+    h('What we don’t use'),
+    el('ul', {}, el('li', {}, 'News about single brands. We don’t search for it yet, so a brand page can miss something a newspaper reported.'), el('li', {}, 'Social media, reviews, blogs and tips. We can’t check them well enough.'), el('li', {}, 'What an AI model remembers about a brand’s policy. It may only use the text we give it.'), el('li', {}, 'Papers behind a paywall, beyond their free summary.')),
+    h('Something missing or wrong?'),
+    p('If you know a public page or paper we should read, please ', out('https://github.com/chetanbasuray/bunnyfide/issues/new', 'tell us on GitHub'), '. ', link('/how', 'How it works'), ' explains how a page becomes a colour.')));
+}
 /* How we use AI */
 function aiPage() {
   document.title = 'How we use AI | Bunnyfide';
@@ -380,11 +405,11 @@ function aiPage() {
 }
 const problem = (text) => main.replaceChildren(el('section', { class: 'wait' }, el('h1', {}, 'This page did not load'), el('p', {}, text), el('button', { class: 'btn', onclick: () => location.reload() }, 'Try again')));
 
-async function load() { const d = await api('brands'); STEPS = d.steps; brands = d.brands; }
+async function load() { const d = await api('brands'); STEPS = d.steps; brands = d.brands; owners = d.owners ?? []; }
 async function route() {
   stop(); stop = () => {};
   const m = location.pathname.match(/^\/brand\/([a-z0-9-]+)\/?$/);
-  if (m) await brandPage(m[1]); else if (location.pathname === '/how') how(); else if (location.pathname === '/ai') aiPage(); else home();
+  if (m) await brandPage(m[1]); else if (location.pathname === '/how') how(); else if (location.pathname === '/ai') aiPage(); else if (location.pathname === '/sources') sourcesPage(); else home();
 }
 async function go(path) { history.pushState(null, '', path); await route(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
 document.addEventListener('click', (e) => {
