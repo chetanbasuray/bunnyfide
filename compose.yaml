@@ -1,4 +1,4 @@
-# The VM is shared with other projects, so every service has a hard limit.
+# The VM is shared with other projects, so every service has a hard limit: 512 MB in all.
 services:
   api:
     build: .
@@ -6,7 +6,7 @@ services:
     env_file: .env
     environment: { ORIGIN_TOKEN: "${ORIGIN_TOKEN:?missing in .env}" }
     restart: always
-    mem_limit: 256m
+    mem_limit: 192m
     cpus: 0.5
     volumes: [store:/app/store]
   researcher:
@@ -14,7 +14,7 @@ services:
     command: node src/worker.js
     env_file: .env
     restart: always
-    mem_limit: 256m
+    mem_limit: 192m
     cpus: 0.5
     volumes: [store:/app/store]
     depends_on: [api]
