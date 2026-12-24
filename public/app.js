@@ -125,14 +125,43 @@ async function shrink(f) {
   return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
 }
 
+/* The fur record. It is decoration for a mouse or finger: the same years are in the buttons and tables below. */
+function stage(name, years, onpick) {
+  const spin = el('button', { class: 'btn second spin', type: 'button', hidden: true }, 'Stop spinning'), box = el('div', { class: 'stage' }, spin);
+  let r, at, on = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.year = (i) => { at = i; r?.year(i); };
+  box.play = (n, y) => { name = n; years = y; at = undefined; r?.play(n, y); };
+  spin.onclick = () => { on = !on; spin.textContent = on ? 'Stop spinning' : 'Spin'; r.spin(on); };
+  import('/record.js').then((m) => {
+    if (!box.isConnected) return;
+    r = m.record(); r.mount(box); r.play(name, years); r.onpick = onpick; if (at != null) r.year(at); spin.hidden = !on;
+  }).catch((e) => { console.warn('No 3D here:', e.message); box.remove(); });
+  return box;
+}
+
 /* Home */
 function home() {
   document.title = 'Fur the Record';
   const shown = brands.filter((b) => b.years.length);
+  // The brand with the most different promises makes the best first record.
+  const kinds = (b) => new Set(b.years.map((y) => y.step)).size, shelf = [...shown].sort((a, b) => kinds(b) - kinds(a) || b.years.length - a.years.length);
+  const caption = el('p', { class: 'playing', 'aria-live': 'off' }); let disc = 0, timer;
+  const say = (i) => { const b = shelf[disc], y = b.years[i]; caption.replaceChildren(link(`/brand/${b.slug}`, b.name), ` in ${y.year}: ${y.step == null ? 'no saved page' : lower(STEPS[y.step].name)}`); };
+  const pick = (i) => { halt(); record.year(i); say(i); };
+  const record = stage(shelf[0]?.name ?? 'Soon', shelf[0]?.years ?? [], pick);
+  const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
+  const play = el('button', { class: 'btn second', type: 'button', onclick: () => {
+    if (timer) return halt();
+    const n = shelf[disc].years.length; let i = 0; record.year(0); say(0); play.textContent = 'Stop';
+    timer = setInterval(() => { if (++i >= n) return halt(); record.year(i); say(i); }, 1100);
+  } }, 'Play the years');
+  const next = el('button', { class: 'btn second', type: 'button', onclick: () => { halt(); disc = (disc + 1) % shelf.length; record.play(shelf[disc].name, shelf[disc].years); say(shelf[disc].years.length - 1); } }, 'Next record');
+  stop = halt; if (shelf.length) say(shelf[0].years.length - 1);
   main.replaceChildren(
-    el('section', { class: 'hero' },
+    el('section', { class: 'hero' }, record,
       el('h1', {}, 'What makeup brands promised about animal testing, year by year'),
-      el('div', {}, el('p', {}, 'Look up a brand. You get a green, yellow or red light, the exact words it published, and every time those words changed.'), searchBox())),
+      el('div', {}, el('p', {}, 'Look up a brand. You get a green, yellow or red light, the exact words it published, and every time those words changed.'), searchBox()),
+      shelf.length ? el('div', { class: 'deck' }, caption, el('div', { class: 'row' }, play, shelf.length > 1 ? next : ''), el('p', { class: 'legend' }, 'Each ring is a year, with the oldest in the middle. Longer fur means a stronger promise. Bare vinyl means we have no colour for that year.')) : ''),
     shown.length ? palette(shown) : el('p', { class: 'quiet' }, 'The first brands are being researched. Look one up to move it to the front.'));
 }
 function palette(list) {
@@ -172,7 +201,9 @@ async function brandPage(slug) {
     el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction')))),
     b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, 'See the saved page')))
       : el('p', { class: 'quiet' }, `We found no saved page where ${b.name} states its policy clearly. That tells you about our search. It does not count against the brand.`));
-  main.replaceChildren(link('/', icon('back'), 'All brands'), top, b.versions.length ? timeline(b) : '',
+  const disc = b.versions.length ? stage(b.name, b.years, (i) => lines.pick(i)) : null, lines = disc && timeline(b, disc);
+  if (disc) top.append(disc);
+  main.replaceChildren(link('/', icon('back'), 'All brands'), top, lines ?? '',
     el('div', { class: 'two' },
       el('div', {}, b.changes.length ? changes(b) : '', askBox(b)),
       el('div', {},
@@ -189,15 +220,16 @@ function sources(own) {
   api('reading').then((r) => list.append(...r.map(row))).catch(() => {});
   return list;
 }
-function timeline(b) {
-  const box = el('div', { class: 'wording', 'aria-live': 'polite' }), byYear = new Map(b.versions.map((v) => [Number(yr(v.ts)), v]));
+function timeline(b, disc) {
+  const box = el('div', { class: 'wording', 'aria-live': 'polite' }), byYear = new Map(b.versions.map((v) => [Number(yr(v.ts)), v])), hints = new Map(b.mentions.map((v) => [Number(yr(v.ts)), v]));
   let timer; const buttons = b.years.map(({ year, step }, i) => { const p = pan(step, 'button', { type: 'button', 'aria-label': `${year}: ${step == null ? 'no saved page' : STEPS[step].name}`, onclick: () => { halt(); show(i); } }); p.style.setProperty('--i', i); return p; });
   const play = el('button', { class: 'btn', type: 'button' }, 'Play the years');
   function show(i) {
-    buttons.forEach((x, j) => x.setAttribute('aria-pressed', String(i === j)));
-    const { year } = b.years[i], v = byYear.get(year);
+    buttons.forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); disc.year(i);
+    const { year } = b.years[i], v = byYear.get(year), hint = hints.get(year);
     box.replaceChildren(el('div', { class: 'when' }, year), v
       ? el('div', {}, v.quotes.map((q) => el('q', {}, q)), el('p', {}, `${STEPS[v.step].says}${v.step === 5 ? `, ${v.certifier}` : ''}. `, out(v.link, `Saved page from ${month(v.ts)}`)))
+      : hint ? el('div', {}, el('q', {}, hint.quotes[0]), el('p', {}, 'A short mention on another page. We did not find the full policy for this year, so it gets no colour. ', out(hint.link, `Saved page from ${month(hint.ts)}`)))
       : el('div', {}, el('p', {}, 'We have no saved page we could read from this year. The policy may have been online anyway.')));
   }
   const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
@@ -207,7 +239,9 @@ function timeline(b) {
     timer = setInterval(() => { if (++i >= buttons.length) return halt(); show(i); }, 1400);
   };
   stop = halt; show(buttons.length - 1);
-  return el('section', { class: 'case fill' }, el('div', { class: 'casehead' }, el('h2', {}, 'What it promised each year'), buttons.length > 1 ? play : ''), el('div', { class: 'years' }, buttons.map((p, i) => el('div', {}, p, el('span', {}, b.years[i].year)))), box);
+  const all = el('section', { class: 'case fill' }, el('div', { class: 'casehead' }, el('h2', {}, 'What it promised each year'), buttons.length > 1 ? play : ''), el('div', { class: 'years' }, buttons.map((p, i) => el('div', {}, p, el('span', {}, b.years[i].year)))), box);
+  all.pick = (i) => { halt(); show(i); };
+  return all;
 }
 function changes(b) {
   const at = (ts) => b.versions.find((v) => v.ts === ts), said = (v) => v.quotes.map((q) => `“${q}”`).join(' ');
@@ -270,10 +304,11 @@ function how() {
     el('h1', {}, 'How it works'),
     p('In the US, “cruelty free” has no legal definition. A brand can change what it means by the words without telling anyone. Old copies of its website still show what it said before, so we read those.'),
     el('h2', {}, 'What the colours mean'), el('ul', { class: 'steps' }, STEPS.map((s, i) => el('li', {}, pan(i), el('div', {}, s.says))), el('li', {}, pan(null), el('div', {}, 'We found no saved page we could read. This is not a mark against the brand'))),
+    p('Some pages only mention the subject, for example an “About us” page that says “we never test”. If the full policy says more, such a mention does not count as a weaker promise, and that year gets no colour.'),
     p('The light needs a saved page from the last two years. If the newest one is older, we show no colour for today and say what the last known page said.'),
     p('A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
     el('h2', {}, 'From an old web page to a colour'),
-    p('The Wayback Machine keeps dated copies of websites. For each brand we take up to two copies of the policy page per year.'),
+    p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year.'),
     p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out.'),
     p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory.'),
     el('h2', {}, 'What this cannot tell you'),

@@ -1,0 +1,198 @@
+// A record made of fur. Every ring is one year, from the oldest in the middle to today at the edge.
+// The rabbit is the needle. Fur is drawn as many thin layers, each a little higher, with gaps between the hairs.
+import { WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedBufferGeometry, InstancedBufferAttribute, RingGeometry, SphereGeometry, CircleGeometry, CylinderGeometry, PlaneGeometry, ShaderMaterial, MeshBasicMaterial, CanvasTexture, Vector2, Vector3, Vector4, Color, Raycaster, Plane, DoubleSide, SRGBColorSpace } from './vendor/three.js';
+
+const R0 = 1.15, R1 = 4.4, MAX = 40, PUSHES = 8;
+const HUES = ['#8a2230', '#cb4d44', '#dd873f', '#e2bb55', '#86ab62', '#43805a'].map((c) => new Color(c));
+const FLUFF = [0.14, 0.2, 0.3, 0.36, 0.5, 0.58]; // a stronger promise has longer fur
+const small = matchMedia('(max-width: 860px)').matches, LAYERS = small ? 26 : 40;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+const NOISE = `
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+  // Is there a hair here at this height? x: distance from its middle, y: how tall it is, z: its own shade.
+  vec3 hair(vec2 q) { vec2 c = floor(q); float a = hash(c), b = hash(c + 7.7); return vec3(length(fract(q) - .5 - (vec2(a, b) - .5) * .45), .55 + .45 * hash(c + 3.1), b); }`;
+
+function layered(shape, n) {
+  const g = new InstancedBufferGeometry(); g.index = shape.index; g.attributes.position = shape.attributes.position;
+  // Top layer first, so hidden layers below are skipped by the depth test.
+  g.setAttribute('layer', new InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => 1 - i / (n - 1)), 1));
+  g.instanceCount = n; return g;
+}
+
+function furRecord() {
+  const u = { count: { value: 1 }, ring: { value: Array.from({ length: MAX }, () => new Vector4()) }, push: { value: Array.from({ length: PUSHES }, () => new Vector4()) }, foot: { value: new Vector3(9, 9, 0) }, wind: { value: 0 }, now: { value: -1 }, spin: { value: 0 } };
+  const material = new ShaderMaterial({ side: DoubleSide, uniforms: u, vertexShader: `
+    attribute float layer; varying vec2 p; varying float h;
+    void main() { p = position.xy; h = layer; vec3 q = vec3(position.x, layer * .62, position.y); q.xz *= 1. + layer * .02; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.); }`,
+  fragmentShader: `
+    uniform float count, wind, now, spin; uniform vec4 ring[${MAX}], push[${PUSHES}]; uniform vec3 foot; varying vec2 p; varying float h;
+    ${NOISE}
+    void main() {
+      vec2 around = normalize(vec2(-p.y, p.x));
+      float curl = noise(p * 1.7) - .5;
+      vec2 lean = around * (wind + curl * .22) + normalize(p) * (noise(p * 2.3 + 9.) - .35) * .2;
+      for (int i = 0; i < ${PUSHES}; i++) { vec2 d = p - push[i].xy; lean += push[i].zw * exp(-dot(d, d) * 3.2); }
+      vec2 q = p - lean * h * h * .62;
+      float r = length(q), at = (r - ${R0}) / ${(R1 - R0).toFixed(2)} * count;
+      if (at < 0. || at >= count) discard;
+      int i = int(at); float f = fract(at); vec4 k = ring[i];
+      vec2 toFoot = p - foot.xy; float under = exp(-dot(toFoot, toFoot) * 5.) * foot.z;
+      float edge = smoothstep(0., .16, f) * smoothstep(1., .84, f);
+      float tall = k.a * mix(.62, 1., edge) * (.85 + .3 * noise(p * 5.)) * (1. - .7 * under);
+      float lift = abs(float(i) - now) < .5 ? 1. : 0.; tall *= 1. + lift * .35;
+      float y = h * .62;
+      vec2 light = vec2(cos(spin), sin(spin));
+      if (h < .001) {
+        // Bare vinyl shows where no page was found.
+        float groove = .5 + .5 * sin(r * 260.), shine = pow(abs(dot(normalize(p), light)), 18.) + pow(abs(dot(normalize(p), vec2(-light.y, light.x))), 40.) * .5;
+        vec3 c = mix(vec3(.030, .024, .028) + shine * (.16 + .1 * groove), k.rgb * .22, smoothstep(.02, .12, k.a));
+        gl_FragColor = vec4(c, 1.);
+      } else {
+        vec3 s = hair(q * 27.); float full = tall * s.y;
+        if (y > full || s.x > .62 * (1. - .72 * y / full)) discard;
+        float t = y / full, sheen = pow(1. - abs(dot(normalize(around + lean), light)), 2.);
+        vec3 c = k.rgb * mix(.24, 1.12, t * t * .55 + t * .45) * (.8 + .4 * s.z);
+        c += (vec3(1., .95, .9) * .13 + k.rgb * .22) * t * t * sheen; c *= 1. + lift * .3; c *= 1. - under * .35;
+        gl_FragColor = vec4(c, 1.);
+      }
+      #include <colorspace_fragment>
+    }` });
+  const m = new Mesh(layered(new RingGeometry(R0 - 0.02, R1, 128, 3), LAYERS), material); m.frustumCulled = false; m.u = u; return m;
+}
+
+// The same idea on a stretched ball: body, head, ears, paws and tail.
+const ball = new SphereGeometry(1, 40, 28), balls = layered(ball, small ? 14 : 20);
+const sway = { value: new Vector3() };
+function furBall([x, y, z], size, long, { inner = 0, dense = 15 } = {}) {
+  const m = new Mesh(balls, new ShaderMaterial({ uniforms: { size: { value: new Vector3(...size) }, len: { value: long }, inner: { value: inner }, dense: { value: dense }, sway }, vertexShader: `
+    attribute float layer; uniform vec3 size, sway; uniform float len; varying vec3 d; varying float h; varying vec3 n;
+    void main() { d = position; h = layer; vec3 out_ = normalize(position / size); n = normalize(mat3(modelMatrix) * out_);
+      vec4 w = modelMatrix * vec4(position * size + out_ * layer * len, 1.); w.xyz += (sway - vec3(0, .35, 0)) * layer * layer * len; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `
+    uniform float inner, dense; varying vec3 d, n; varying float h; ${NOISE}
+    void main() {
+      vec3 a = abs(d); vec2 q = a.y > a.x && a.y > a.z ? d.xz / a.y : a.x > a.z ? d.yz / a.x + 5. : d.xy / a.z + 11.;
+      vec3 s = hair(q * dense); float t = h / s.y;
+      if (h > .001 && (t > 1. || s.x > .68 * (1. - .7 * t))) discard;
+      float sun = .5 + .5 * dot(n, normalize(vec3(-.45, .85, .5)));
+      vec3 c = mix(vec3(.50, .40, .42), vec3(1., .965, .93), sun) * mix(.62, 1.04, t) * (.92 + .12 * s.z);
+      c = mix(c, vec3(.93, .47, .5) * mix(.7, 1.05, sun), inner * smoothstep(.45, .8, d.x));
+      gl_FragColor = vec4(c, 1.);
+      #include <colorspace_fragment>
+    }` }));
+  m.position.set(x, y, z); m.frustumCulled = false; return m;
+}
+function solid(color, [x, y, z], [a, b, c]) { const m = new Mesh(ball, new MeshBasicMaterial({ color })); m.position.set(x, y, z); m.scale.set(a, b, c); return m; }
+
+// Faces +x.
+function rabbit() {
+  const all = new Group(), body = new Group(), head = new Group(), ears = [], paws = [];
+  body.add(furBall([0, 0.52, 0], [0.62, 0.46, 0.44], 0.17), furBall([-0.3, 0.5, 0], [0.42, 0.43, 0.46], 0.17), furBall([-0.78, 0.58, 0], [0.15, 0.15, 0.15], 0.2, { dense: 8 }));
+  head.position.set(0.58, 0.9, 0);
+  head.add(furBall([0, 0, 0], [0.34, 0.31, 0.3], 0.1), furBall([0.25, -0.09, 0], [0.16, 0.13, 0.19], 0.06, { dense: 9 }), solid('#e58a92', [0.43, -0.03, 0], [0.04, 0.035, 0.05]));
+  for (const s of [1, -1]) {
+    head.add(solid('#170f12', [0.2, 0.09, 0.27 * s], [0.075, 0.085, 0.06]), solid('#ffffff', [0.235, 0.125, 0.315 * s], [0.022, 0.022, 0.015]));
+    const ear = new Group(); ear.position.set(-0.08, 0.24, 0.14 * s); ear.rotation.x = 0.2 * s; ear.add(furBall([0, 0.42, 0], [0.09, 0.46, 0.14], 0.055, { inner: 1, dense: 11 })); ears.push(ear); head.add(ear);
+    for (const x of [0.42, -0.38]) { const paw = new Group(); paw.position.set(x, 0.18, 0.24 * s); paw.add(furBall([0.06, -0.04, 0], [x > 0 ? 0.13 : 0.24, 0.1, 0.11], 0.07, { dense: 8 })); paw.front = x > 0; paws.push(paw); body.add(paw); }
+  }
+  body.add(head); all.add(body); all.scale.setScalar(1.12);
+  return Object.assign(all, { body, head, ears, paws });
+}
+
+function label() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
+  t.write = (name) => {
+    const x = c.getContext('2d'); x.fillStyle = '#f3dcd6'; x.fillRect(0, 0, 512, 512);
+    x.strokeStyle = '#d9b3ac'; x.lineWidth = 3; for (const r of [236, 226, 60]) { x.beginPath(); x.arc(256, 256, r, 0, 7); x.stroke(); }
+    x.fillStyle = '#2a1c22'; x.textAlign = 'center'; let size = 74; do x.font = `600 ${size--}px Schibsted, sans-serif`; while (x.measureText(name).width > 380 && size > 20); x.fillText(name, 256, 172);
+    x.font = '500 30px Schibsted, sans-serif'; x.fillText('Fur the Record', 256, 372); x.beginPath(); x.arc(256, 256, 13, 0, 7); x.fill(); t.needsUpdate = true;
+  };
+  return t;
+}
+
+let one; // one canvas for the whole visit, moved from page to page
+export function record() { return (one ??= create()); }
+
+function create() {
+  const renderer = new WebGLRenderer({ alpha: true, antialias: !small, powerPreference: 'high-performance' });
+  const canvas = renderer.domElement; canvas.setAttribute('aria-hidden', 'true');
+  const scene = new Scene(), camera = new PerspectiveCamera(33, 1, 0.1, 60), disc = new Group(), fur = furRecord(), bun = rabbit(), text = label();
+  const base = new Mesh(new CylinderGeometry(R1 + 0.06, R1 + 0.06, 0.1, 128), new MeshBasicMaterial({ color: '#171215' })); base.position.y = -0.055;
+  const middle = new Mesh(new CircleGeometry(R0, 64), new MeshBasicMaterial({ map: text })); middle.rotation.x = -Math.PI / 2; middle.position.y = 0.02;
+  const shade = document.createElement('canvas'); shade.width = shade.height = 128; { const x = shade.getContext('2d'), g = x.createRadialGradient(64, 64, 40, 64, 64, 63); g.addColorStop(0, '#0006'); g.addColorStop(1, '#0000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const shadow = new Mesh(new PlaneGeometry(10.6, 10.6), new MeshBasicMaterial({ map: new CanvasTexture(shade), transparent: true, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, -0.3, 0.3);
+  disc.add(base, middle, fur); scene.add(shadow, disc, bun);
+
+  let years = [], want = [], now = 0, from = 0, hop = 1, turn = 0, speed = 0, push = 0, on = true, seen = false, last = 0, stride = 0, mood = 0.5, drag = null, frame = 0, still = true;
+  const angle = 1.02, ray = new Raycaster(), floor = new Plane(new Vector3(0, 1, 0), -0.25), hit = new Vector3(), old = new Vector2(9, 9);
+  const ringR = (i) => R0 + ((i + 0.5) / Math.max(1, years.length)) * (R1 - R0);
+  const spinning = () => on && !calm.matches;
+
+  function draw(ms) {
+    frame = 0; const dt = Math.min(0.05, (ms - last) / 1000 || 0.016); last = ms;
+    const u = fur.u, quick = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
+    if (!drag) speed += ((spinning() ? 0.62 : 0) - speed) * (1 - Math.exp(-dt * 2.5));
+    turn += speed * dt; disc.rotation.y = turn; u.spin.value = turn + 0.9; u.wind.value += (Math.max(-1, Math.min(1, speed * 0.42)) - u.wind.value) * 0.15;
+    let moving = Math.abs(speed) > 0.003 || hop < 1;
+    want.forEach((w, i) => { const v = u.ring.value[i]; if (Math.abs(v.w - w.w) > 0.002) moving = true; v.lerp(w, quick); });
+    u.push.value.forEach((v) => { const k = Math.exp(-dt * 1.5); v.z *= k; v.w *= k; if (Math.abs(v.z) + Math.abs(v.w) > 0.01) moving = true; });
+
+    // The rabbit: cheerful on green, slow and flat-eared on red.
+    const step = years[now]?.step, target = step == null ? 0.45 : step / 5; mood += (target - mood) * quick;
+    hop = calm.matches ? 1 : Math.min(1, hop + dt * 1.9);
+    const e = hop * hop * (3 - 2 * hop), r = ringR(from) + (ringR(now) - ringR(from)) * e, x = Math.cos(angle) * r, z = Math.sin(angle) * r;
+    const run = Math.min(1, Math.abs(speed) / 0.5); stride += dt * (5 + mood * 4) * run;
+    const beat = Math.sin(stride), up = Math.max(0, beat) * (0.05 + mood * 0.3) * run + Math.sin(e * Math.PI) * (hop < 1 ? 0.9 : 0), shiver = (1 - Math.min(1, mood * 3)) * Math.sin(ms / 28) * 0.012 * (calm.matches ? 0 : 1);
+    bun.position.set(x + shiver, 0.12 + (u.ring.value[now]?.w ?? 0) * 0.28 + up, z); bun.rotation.y = Math.PI + 0.52;
+    bun.body.rotation.z = Math.cos(stride) * 0.16 * run * (0.4 + mood); bun.body.scale.set(1, 0.86 + mood * 0.14 + up * 0.05, 1);
+    bun.head.rotation.set(0, 0.5, -bun.body.rotation.z * 0.7 - (1 - mood) * 0.22);
+    bun.ears.forEach((ear, i) => { ear.rotation.z = 1.35 - mood * 1.15 + Math.cos(stride - 0.8 - i * 0.25) * 0.2 * run + up * 0.5; });
+    bun.paws.forEach((p, i) => { p.rotation.z = Math.sin(stride + (p.front ? 1.6 : 0) + (i % 2) * 0.3) * 0.7 * run; });
+    sway.value.set(0.5 * speed, -up * 0.8, -0.3 * speed);
+    const c = Math.cos(turn), s = Math.sin(turn); u.foot.value.set(x * c - z * s, x * s + z * c, Math.max(0, 1 - up * 2.5)); u.now.value = now;
+    renderer.render(scene, camera); still = !moving; if (!still) ask();
+  }
+  const ask = () => { if (!frame && seen && !document.hidden) frame = requestAnimationFrame(draw); };
+  function fit() {
+    const w = canvas.parentElement?.clientWidth, h = canvas.parentElement?.clientHeight; if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 1.6)); renderer.setSize(w, h);
+    camera.aspect = w / h; const far = Math.max(0.96, 1.07 / camera.aspect); camera.position.set(0, 10.6 * far, 11.6 * far); camera.lookAt(0, -0.05, 0.3); camera.updateProjectionMatrix(); ask();
+  }
+  const sizes = new ResizeObserver(fit), views = new IntersectionObserver(([x]) => { seen = x.isIntersecting; last = performance.now(); ask(); });
+  document.addEventListener('visibilitychange', () => { last = performance.now(); ask(); }); calm.addEventListener('change', ask);
+
+  // Where the pointer touches the record, in the record's own turning space.
+  function touch(e) {
+    const b = canvas.getBoundingClientRect(); ray.setFromCamera(new Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), camera);
+    if (!ray.ray.intersectPlane(floor, hit) || Math.hypot(hit.x, hit.z) > R1 + 0.3) return null;
+    const c = Math.cos(turn), s = Math.sin(turn); return { x: hit.x * c - hit.z * s, y: hit.x * s + hit.z * c, r: Math.hypot(hit.x, hit.z), a: Math.atan2(hit.z, hit.x) };
+  }
+  canvas.addEventListener('pointermove', (e) => {
+    const t = touch(e); canvas.style.cursor = t ? (drag ? 'grabbing' : 'grab') : '';
+    if (!t) return old.set(9, 9);
+    if (drag) { let d = drag.a - t.a; d = Math.atan2(Math.sin(d), Math.cos(d)); turn += d; const s = Math.max(0.008, (e.timeStamp - drag.t) / 1000); speed += (Math.max(-9, Math.min(9, d / s)) - speed) * 0.4; drag.a = t.a; drag.t = e.timeStamp; drag.far += Math.abs(d); }
+    else if (old.x < 9) {
+      const dx = t.x - old.x, dy = t.y - old.y, far = Math.hypot(dx, dy); if (far < 0.12) return;
+      const k = Math.min(1.5, far * 3) / far; fur.u.push.value[push++ % PUSHES].set(t.x, t.y, dx * k, dy * k);
+    }
+    old.set(t.x, t.y); ask();
+  });
+  canvas.addEventListener('pointerdown', (e) => { const t = touch(e); if (t) { drag = { a: t.a, t: e.timeStamp, r: t.r, far: 0 }; canvas.setPointerCapture(e.pointerId); } });
+  const drop = (e) => { if (drag && drag.far < 0.04 && e.type === 'pointerup' && drag.r > R0) api.onpick?.(Math.min(years.length - 1, Math.floor(((drag.r - R0) / (R1 - R0)) * years.length))); drag = null; old.set(9, 9); ask(); };
+  canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop); canvas.addEventListener('pointerleave', () => old.set(9, 9));
+
+  const api = {
+    onpick: null,
+    mount(box) { sizes.disconnect(); views.disconnect(); api.onpick = null; on = true; box.prepend(canvas); sizes.observe(box); views.observe(box); fit(); },
+    play(name, list) {
+      years = list.slice(-MAX); fur.u.count.value = Math.max(1, years.length);
+      want = Array.from({ length: MAX }, (_, i) => { const s = years[i]?.step; return s == null ? new Vector4(0.02, 0.016, 0.02, 0) : new Vector4(HUES[s].r, HUES[s].g, HUES[s].b, FLUFF[s]); });
+      now = from = Math.max(0, years.length - 1); text.write(name); document.fonts.ready.then(() => { text.write(name); ask(); }); ask();
+    },
+    year(i) { if (i === now || !years[i]) return; from = now; now = i; hop = 0; ask(); },
+    spin(yes) { on = yes; last = performance.now(); ask(); },
+  };
+  return api;
+}

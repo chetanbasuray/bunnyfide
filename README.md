@@ -64,3 +64,7 @@ Open http://localhost:8080. The first brand takes about half an hour, because mo
 ## Licence
 
 MIT. The Schibsted Grotesk font is under the [SIL Open Font License](public/fonts/OFL.txt).
+
+## Third-party code
+
+`public/vendor/three.js` is a minified part of [three.js](https://threejs.org) 0.188, MIT licence, in `public/vendor/three-LICENSE.txt`. It draws the fur record in `public/record.js`.
