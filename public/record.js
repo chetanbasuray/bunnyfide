@@ -62,23 +62,34 @@ function furRecord() {
   const m = new Mesh(layered(new RingGeometry(R0 - 0.02, R1, 128, 3), LAYERS), material); m.frustumCulled = false; m.u = u; return m;
 }
 
-// The same idea on a stretched ball: body, head, ears, paws and tail.
-const ball = new SphereGeometry(1, 40, 28), balls = layered(ball, small ? 14 : 20);
+// The same idea on a stretched ball: body, head, ears, paws and tail. Hairs are combed back, and stay short around the eyes.
+const ball = new SphereGeometry(1, 48, 32), balls = layered(ball, small ? 16 : 26);
 const sway = { value: new Vector3() };
-function furBall([x, y, z], size, long, { inner = 0, dense = 15 } = {}) {
-  const m = new Mesh(balls, new ShaderMaterial({ uniforms: { size: { value: new Vector3(...size) }, len: { value: long }, inner: { value: inner }, dense: { value: dense }, sway }, vertexShader: `
-    attribute float layer; uniform vec3 size, sway; uniform float len; varying vec3 d; varying float h; varying vec3 n;
+function furBall([x, y, z], size, long, { inner = 0, dense = 24, comb = 1, white = 0, face = 0 } = {}) {
+  const m = new Mesh(balls, new ShaderMaterial({ uniforms: { size: { value: new Vector3(...size) }, len: { value: long }, inner: { value: inner }, dense: { value: dense }, comb: { value: comb }, white: { value: white }, face: { value: face }, sway }, vertexShader: `
+    attribute float layer; uniform vec3 size, sway; uniform float len, comb, face; varying vec3 d, n; varying float h, eye;
     void main() { d = position; h = layer; vec3 out_ = normalize(position / size); n = normalize(mat3(modelMatrix) * out_);
-      vec4 w = modelMatrix * vec4(position * size + out_ * layer * len, 1.); w.xyz += (sway - vec3(0, .35, 0)) * layer * layer * len; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      eye = face * smoothstep(.62, .2, distance(vec3(d.xy, abs(d.z)), vec3(.50, .30, .81)));
+      float l = len * (1. - .9 * eye) * (1. - .55 * face * smoothstep(.3, 1., d.x));
+      vec3 back = vec3(-1., -.25, 0.); back -= out_ * dot(back, out_);
+      vec4 w = modelMatrix * vec4(position * size + (out_ * layer * .8 + back * comb * layer * layer * 1.25) * l, 1.);
+      w.xyz += (sway - vec3(0, .3, 0)) * layer * layer * l; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: `
-    uniform float inner, dense; varying vec3 d, n; varying float h; ${NOISE}
+    uniform float inner, dense, white, face; varying vec3 d, n; varying float h, eye; ${NOISE}
     void main() {
       vec3 a = abs(d); vec2 q = a.y > a.x && a.y > a.z ? d.xz / a.y : a.x > a.z ? d.yz / a.x + 5. : d.xy / a.z + 11.;
       vec3 s = hair(q * dense); float t = h / s.y;
-      if (h > .001 && (t > 1. || s.x > .68 * (1. - .7 * t))) discard;
-      float sun = .5 + .5 * dot(n, normalize(vec3(-.45, .85, .5)));
-      vec3 c = mix(vec3(.50, .40, .42), vec3(1., .965, .93), sun) * mix(.62, 1.04, t) * (.92 + .12 * s.z);
-      c = mix(c, vec3(.93, .47, .5) * mix(.7, 1.05, sun), inner * smoothstep(.45, .8, d.x));
+      if (h > .001 && (t > 1. || s.x > .72 * (1. - .75 * t))) discard;
+      float sun = .5 + .5 * dot(n, normalize(vec3(-.45, .85, .5))), patch_ = noise(q * 2.6);
+      // A wild rabbit's coat: grey roots, fawn hairs with dark tips, pale underneath and around the eyes.
+      vec3 fawn = mix(vec3(.24, .15, .09), vec3(.50, .34, .20), patch_ * .6 + s.z * .4);
+      fawn = mix(fawn, vec3(.15, .10, .075), step(.72, s.z) * smoothstep(.45, .9, t) * .75);
+      vec3 pale = vec3(.93, .86, .78);
+      float under = max(white, smoothstep(.0, -.5, d.y + (patch_ - .5) * .3));
+      under = max(under, face * smoothstep(.72, .98, d.x) * .55); under = max(under, eye * .6);
+      vec3 c = mix(fawn, pale, under) * mix(vec3(.42, .40, .46), vec3(1.14, 1.08, 1.), sun) * mix(.55, 1.12, t);
+      c = mix(c, vec3(.66, .40, .35) * mix(.6, 1.1, sun) * mix(.8, 1.1, t), inner * smoothstep(.35, .85, d.x) * smoothstep(1., .75, abs(d.y)));
+      c += vec3(1., .9, .75) * .10 * t * pow(sun, 4.);
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
     }` }));
@@ -88,17 +99,20 @@ function solid(color, [x, y, z], [a, b, c]) { const m = new Mesh(ball, new MeshB
 
 // Faces +x.
 function rabbit() {
-  const all = new Group(), body = new Group(), head = new Group(), ears = [], paws = [];
-  body.add(furBall([0, 0.52, 0], [0.62, 0.46, 0.44], 0.17), furBall([-0.3, 0.5, 0], [0.42, 0.43, 0.46], 0.17), furBall([-0.78, 0.58, 0], [0.15, 0.15, 0.15], 0.2, { dense: 8 }));
-  head.position.set(0.58, 0.9, 0);
-  head.add(furBall([0, 0, 0], [0.34, 0.31, 0.3], 0.1), furBall([0.25, -0.09, 0], [0.16, 0.13, 0.19], 0.06, { dense: 9 }), solid('#e58a92', [0.43, -0.03, 0], [0.04, 0.035, 0.05]));
+  const all = new Group(), body = new Group(), head = new Group(), nose = new Group(), ears = [], paws = [], eyes = [];
+  body.add(furBall([0.14, 0.5, 0], [0.5, 0.39, 0.36], 0.15), furBall([-0.26, 0.54, 0], [0.5, 0.48, 0.45], 0.16), furBall([0.38, 0.52, 0], [0.24, 0.3, 0.27], 0.15, { white: 0.45 }), furBall([-0.8, 0.5, 0], [0.17, 0.18, 0.16], 0.1, { dense: 16, white: 1 }));
+  head.position.set(0.6, 0.92, 0);
+  head.add(furBall([0, 0, 0], [0.35, 0.27, 0.255], 0.075, { dense: 26, face: 1 }), furBall([0.24, -0.075, 0], [0.165, 0.125, 0.15], 0.04, { dense: 16, white: 0.55 }));
+  nose.position.set(0.4, -0.025, 0); nose.add(solid('#a8655f', [0, 0, 0], [0.022, 0.02, 0.034]), solid('#5d322f', [0.004, -0.03, 0], [0.014, 0.02, 0.006])); head.add(nose);
   for (const s of [1, -1]) {
-    head.add(solid('#170f12', [0.2, 0.09, 0.27 * s], [0.075, 0.085, 0.06]), solid('#ffffff', [0.235, 0.125, 0.315 * s], [0.022, 0.022, 0.015]));
-    const ear = new Group(); ear.position.set(-0.08, 0.24, 0.14 * s); ear.rotation.x = 0.2 * s; ear.add(furBall([0, 0.42, 0], [0.09, 0.46, 0.14], 0.055, { inner: 1, dense: 11 })); ears.push(ear); head.add(ear);
-    for (const x of [0.42, -0.38]) { const paw = new Group(); paw.position.set(x, 0.18, 0.24 * s); paw.add(furBall([0.06, -0.04, 0], [x > 0 ? 0.13 : 0.24, 0.1, 0.11], 0.07, { dense: 8 })); paw.front = x > 0; paws.push(paw); body.add(paw); }
+    const eye = new Group(); eye.position.set(0.175, 0.08, 0.205 * s); eye.rotation.y = 0.55 * s;
+    eye.add(solid('#1a0f0b', [0, 0, 0], [0.066, 0.066, 0.05]), solid('#4a2a18', [0, 0, 0.012 * s], [0.053, 0.054, 0.047]), solid('#0b0607', [0, 0, 0.026 * s], [0.034, 0.038, 0.04]), solid('#fffaf2', [-0.014, 0.024, 0.056 * s], [0.012, 0.013, 0.008])); eyes.push(eye); head.add(eye);
+    for (const [y, tilt] of [[-0.05, 0.16], [-0.075, -0.02], [-0.1, -0.2]]) { const w = solid('#cbbfb2', [0.24, y + tilt * 0.17, 0.27 * s], [0.0035, 0.0035, 0.17]); w.rotation.set(-tilt * s, -0.5 * s, 0); head.add(w); }
+    const ear = new Group(); ear.position.set(-0.13, 0.19, 0.11 * s); ear.rotation.x = 0.2 * s; ear.add(furBall([0, 0.42, 0], [0.05, 0.46, 0.115], 0.035, { inner: 1, dense: 22, comb: 0.3 })); ears.push(ear); head.add(ear);
+    for (const x of [0.4, -0.34]) { const paw = new Group(); paw.position.set(x, 0.2, (x > 0 ? 0.17 : 0.27) * s); paw.add(furBall(x > 0 ? [0.05, -0.06, 0] : [0, 0.04, 0.04 * s], x > 0 ? [0.11, 0.12, 0.08] : [0.27, 0.23, 0.13], 0.06, { dense: 16, white: x > 0 ? 0.6 : 0 })); if (x < 0) paw.add(furBall([0.13, -0.12, 0.03 * s], [0.22, 0.06, 0.085], 0.04, { dense: 14, white: 0.6 })); paw.front = x > 0; paws.push(paw); body.add(paw); }
   }
-  body.add(head); all.add(body); all.scale.setScalar(1.12);
-  return Object.assign(all, { body, head, ears, paws });
+  body.add(head); all.add(body); all.scale.setScalar(1.18);
+  return Object.assign(all, { body, head, ears, paws, eyes, nose });
 }
 
 function label() {
@@ -149,6 +163,9 @@ function create() {
     bun.body.rotation.z = Math.cos(stride) * 0.16 * run * (0.4 + mood); bun.body.scale.set(1, 0.86 + mood * 0.14 + up * 0.05, 1);
     bun.head.rotation.set(0, 0.5, -bun.body.rotation.z * 0.7 - (1 - mood) * 0.22);
     bun.ears.forEach((ear, i) => { ear.rotation.z = 1.35 - mood * 1.15 + Math.cos(stride - 0.8 - i * 0.25) * 0.2 * run + up * 0.5; });
+    // Small signs of life: a blink every few seconds, a nose that never quite stops.
+    const live = calm.matches ? 0 : 1, blink = live * Math.max(0, 1 - Math.abs((ms % 4300) - 120) / 90);
+    bun.eyes.forEach((x) => { x.scale.y = 1 - blink * 0.92; }); bun.nose.position.y = -0.025 + live * Math.sin(ms / 45) * 0.006 * Math.max(0, Math.sin(ms / 900));
     bun.paws.forEach((p, i) => { p.rotation.z = Math.sin(stride + (p.front ? 1.6 : 0) + (i % 2) * 0.3) * 0.7 * run; });
     sway.value.set(0.5 * speed, -up * 0.8, -0.3 * speed);
     const c = Math.cos(turn), s = Math.sin(turn); u.foot.value.set(x * c - z * s, x * s + z * c, Math.max(0, 1 - up * 2.5)); u.now.value = now;
