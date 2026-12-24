@@ -1,0 +1,42 @@
+name: Test and deploy
+on: { push: { branches: [main] }, pull_request: }
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}" }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm test
+      - run: docker build -t fur-the-record .
+
+  # Both jobs wait until the repository variable DEPLOY is set to "on".
+  server:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY == 'on'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # This key can only start deploy.sh on the server, nothing else.
+      - env:
+          KEY: ${{ secrets.VM_SSH_KEY }}
+          HOST: ${{ secrets.VM_HOST }}
+          KNOWN: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/key)
+          ssh -i ~/.ssh/key -o IdentitiesOnly=yes "$HOST"
+
+  site:
+    needs: server
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - run: npx --yes wrangler@4 deploy --config worker/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

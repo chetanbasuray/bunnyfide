@@ -1,0 +1,299 @@
+const main = document.getElementById('main');
+const LIGHTS = { red: 'Red', yellow: 'Yellow', green: 'Green', grey: 'No data' };
+const MARK = { red: 'M5 5l10 10M15 5L5 15', yellow: 'M4 10h12', green: 'M4 11l4 4 8-9' };
+const ICON = {
+  sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z',
+  camera: 'M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
+  back: 'M15 6l-6 6 6 6',
+};
+let STEPS = [], brands = [], stop = () => {};
+
+// Text always goes in as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'class') n.className = v;
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...kids.flat(9).filter((x) => x != null && x !== false));
+  return n;
+}
+function svg(d, cls, box = 24) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', `0 0 ${box} ${box}`); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls);
+  p.setAttribute('d', d); s.append(p); return s;
+}
+const icon = (n) => svg(ICON[n], 'i');
+const link = (href, ...kids) => el('a', { href, 'data-link': true }, ...kids);
+const out = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+function pan(step, tag = 'span', props = {}) {
+  const p = el(tag, { ...props, class: step == null ? 'pan empty' : `pan full s${step}` });
+  if (step != null) p.append(svg(MARK[STEPS[step].light], '', 20));
+  return p;
+}
+const lower = (s) => s[0].toLowerCase() + s.slice(1);
+const yr = (ts) => ts.slice(0, 4);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const month = (ts) => `${MONTHS[ts.slice(4, 6) - 1]} ${yr(ts)}`;
+
+const SAY = {
+  paused: 'This part is paused because the AI budget for today is used up. Brand pages still work.',
+  offline: 'This part is paused because the research server is off. Brand pages still work.',
+  slow_down: 'That was a lot of questions in one hour. Try again a little later.',
+  enough_today: 'You have added five new brands today, which is the daily limit. You can add more tomorrow.',
+  not_a_brand: 'That does not look like a makeup or skincare brand. Check the spelling and try again.',
+  not_sure: 'We could not tell if that is a makeup brand. Try the full name as it is printed on the product.',
+  not_an_image: 'That file is not a photo we can read. Use a JPEG, PNG or WebP image.',
+  too_big: 'That photo is too large. Try a smaller one.',
+  bad_question: 'Write a question of up to 300 characters.',
+  bad_name: 'Type a brand name of up to 60 characters.',
+};
+async function api(path, options) {
+  let r; try { r = await fetch('/api/' + path, options); } catch { throw new Error('No connection. Check your internet and try again.'); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(SAY[d.error] ?? 'That did not work. Try again in a minute.'), { code: d.error, status: r.status });
+  return d;
+}
+const post = (path, body) => api(path, { method: 'POST', body: body instanceof Blob ? body : JSON.stringify(body) });
+
+// Theme: shows the other theme, never a "system" choice. Picking what the device uses goes back to following it.
+const dark = matchMedia('(prefers-color-scheme: dark)'), themeButton = document.getElementById('theme');
+const isDark = () => (document.documentElement.dataset.theme ?? (dark.matches ? 'dark' : 'light')) === 'dark';
+function drawTheme() {
+  themeButton.replaceChildren(icon(isDark() ? 'sun' : 'moon'));
+  themeButton.setAttribute('aria-label', isDark() ? 'Use the light theme' : 'Use the dark theme');
+}
+themeButton.onclick = () => {
+  const next = isDark() ? 'light' : 'dark';
+  if ((next === 'dark') === dark.matches) { delete document.documentElement.dataset.theme; localStorage.removeItem('theme'); } else { document.documentElement.dataset.theme = next; localStorage.setItem('theme', next); }
+  drawTheme();
+};
+dark.addEventListener('change', drawTheme);
+
+/* Search */
+const plain = (s) => s.normalize('NFKD').replace(/[^a-z0-9]/gi, '').toLowerCase();
+function searchBox(start = '') {
+  const input = el('input', { type: 'search', name: 'q', placeholder: 'Brand name', 'aria-label': 'Brand name', autocomplete: 'off', maxlength: 60, value: start, role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'options', 'aria-autocomplete': 'list' });
+  const list = el('ul', { class: 'options', id: 'options', role: 'listbox', 'aria-label': 'Brands', hidden: true });
+  const note = el('div', { class: 'note', role: 'status', hidden: true });
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
+  let hits = [], at = -1;
+  const tell = (...k) => { note.hidden = !k.length; note.replaceChildren(...k); };
+  function draw() {
+    const q = plain(input.value);
+    hits = q ? brands.filter((b) => plain(b.name).includes(q)).slice(0, 6) : []; at = Math.min(at, hits.length - 1);
+    list.hidden = !hits.length; input.setAttribute('aria-expanded', String(!!hits.length));
+    if (at >= 0) input.setAttribute('aria-activedescendant', `o${at}`); else input.removeAttribute('aria-activedescendant');
+    list.replaceChildren(...hits.map((b, i) => el('li', { id: `o${i}`, role: 'option', 'aria-selected': String(i === at), onmousedown: (e) => { e.preventDefault(); go(`/brand/${b.slug}`); } }, dot(b.step), b.name)));
+  }
+  async function find(name) {
+    const exact = brands.find((b) => plain(b.name) === plain(name)) ?? (at >= 0 ? hits[at] : null);
+    if (exact) return go(`/brand/${exact.slug}`);
+    if (!plain(name)) return input.focus();
+    list.hidden = true; tell('Checking the name');
+    try { const r = await post('request', { name }); go(`/brand/${r.slug}`); } catch (e) { tell(e.message); }
+  }
+  input.oninput = () => { at = -1; tell(); draw(); };
+  input.onblur = () => { list.hidden = true; }; input.onfocus = draw;
+  input.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!hits.length) return; e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length + (at < 0 && e.key === 'ArrowUp' ? 1 : 0)) % hits.length; draw(); }
+    if (e.key === 'Escape') list.hidden = true;
+  };
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    tell('Reading the photo');
+    try {
+      const { brand } = await post('photo', await shrink(f));
+      if (!brand) return tell('We could not read a brand name in that photo. Try again closer to the label, or type the name.');
+      tell(`We read “${brand}”. Is that right?`, el('div', { class: 'row' }, el('button', { class: 'btn', type: 'button', onclick: () => { input.value = brand; at = -1; find(brand); } }, `Look up ${brand}`), el('button', { class: 'btn second', type: 'button', onclick: () => { tell(); input.focus(); } }, 'Type it instead')));
+    } catch (e) { tell(e.message); }
+  };
+  return el('div', { class: 'find' },
+    el('form', { role: 'search', onsubmit: (e) => { e.preventDefault(); find(input.value.trim()); } }, input,
+      el('button', { class: 'icon', type: 'button', 'aria-label': 'Look up by photo', title: 'Look up by photo', onclick: () => file.click() }, icon('camera')), el('button', { class: 'btn' }, 'Look up'), file),
+    list, note);
+}
+const dot = (step) => { const p = pan(step); p.style.cssText = 'width:24px;height:24px;border-radius:6px;flex:none'; return p; };
+async function shrink(f) {
+  let bmp; try { bmp = await createImageBitmap(f); } catch { throw new Error(SAY.not_an_image); }
+  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), c = el('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+/* Home */
+function home() {
+  document.title = 'Fur the Record';
+  const shown = brands.filter((b) => b.years.length);
+  main.replaceChildren(
+    el('section', { class: 'hero' },
+      el('h1', {}, 'What makeup brands promised about animal testing, year by year'),
+      el('div', {}, el('p', {}, 'Look up a brand. You get a green, yellow or red light, the exact words it published, and every time those words changed.'), searchBox())),
+    shown.length ? palette(shown) : el('p', { class: 'quiet' }, 'The first brands are being researched. Look one up to move it to the front.'));
+}
+function palette(list) {
+  const last = Math.max(...list.map((b) => b.years.at(-1).year)), first = Math.max(2008, Math.min(...list.map((b) => b.years[0].year)));
+  const years = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const order = [...list].sort((a, b) => b.years.filter((y) => y.step != null).length - a.years.filter((y) => y.step != null).length);
+  return el('section', { class: 'case fill', 'aria-label': 'All brands by year' },
+    el('table', { class: 'tray' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }), years.map((y) => el('th', { scope: 'col', 'aria-label': y }, y % 2 === last % 2 ? `’${String(y).slice(2)}` : '')))),
+      el('tbody', {}, order.map((b) => {
+        const row = el('tr', {}, el('th', { scope: 'row' }, link(`/brand/${b.slug}`, b.name)), years.map((y, i) => {
+          const step = b.years.find((x) => x.year === y)?.step ?? null, p = pan(step, 'span', { role: 'img', 'aria-label': step == null ? 'No saved page' : STEPS[step].name, title: `${y}: ${step == null ? 'no saved page' : lower(STEPS[step].name)}` });
+          p.style.setProperty('--i', i); return el('td', {}, p);
+        }));
+        row.style.setProperty('--n', years.length); return row;
+      }))),
+    el('ul', { class: 'key' }, STEPS.map((s, i) => el('li', {}, pan(i), s.name)), el('li', {}, pan(null), 'No saved page')));
+}
+
+/* Brand */
+const TREND = { improving: 'Better than three years earlier', slipping: 'Weaker than three years earlier', steady: 'The same as three years earlier', stuck: 'Has hoped to stop for three years or more, and has not said it stopped' };
+function story(b) {
+  const c = b.history.changes, last = b.versions.at(-1);
+  if (!c.length) return `In every saved page we could read, from ${yr(b.versions[0].ts)} to ${yr(last.ts)}, the promise stayed the same.`;
+  const up = c.filter((x) => x.better).length, down = c.length - up;
+  const at = (ts) => b.versions.find((v) => v.ts === ts);
+  if (up && !down) return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and never weaker. ${b.name} deserves credit for that.`;
+  if (down && !up) return `The promise got weaker ${down === 1 ? `once, between ${month(c[0].from)} and ${month(c[0].to)}` : `${down} times`}.`;
+  return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and weaker ${down === 1 ? 'once' : `${down} times`}. It started at “${lower(STEPS[at(b.versions[0].ts).step].name)}” and now stands at “${lower(STEPS[last.step].name)}”.`;
+}
+async function brandPage(slug) {
+  let b;
+  try { b = await api(`brand/${slug}`); } catch (e) { return e.status === 404 ? waiting(slug) : problem(e.message); }
+  document.title = `${b.name} and animal testing | Fur the Record`;
+  const family = [b.owner?.name && { ...b.owner, role: 'Owner' }, ...b.sisters.map((s) => ({ ...s, role: 'Same owner' })), ...b.owns.map((s) => ({ ...s, role: 'Owned brand' }))].filter(Boolean);
+  const top = el('section', { class: 'head' },
+    el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? '' : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? 'No saved policy we could read' : TREND[b.direction] ?? 'Too little history to call a direction')))),
+    b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, 'See the saved page')))
+      : el('p', { class: 'quiet' }, `We found no saved page where ${b.name} states its policy clearly. That tells you about our search. It does not count against the brand.`));
+  main.replaceChildren(link('/', icon('back'), 'All brands'), top, b.versions.length ? timeline(b) : '',
+    el('div', { class: 'two' },
+      el('div', {}, b.history.changes.length ? changes(b) : '', askBox(b)),
+      el('div', {},
+        el('section', {}, el('h2', {}, 'Family'), family.length ? el('ul', { class: 'fam' }, family.map((f) => el('li', {}, pan(f.step), link(`/brand/${f.slug}`, f.name), el('span', { class: 'quiet' }, f.role)))) : el('p', { class: 'quiet small' }, 'We have not confirmed who owns this brand.'),
+          family.length ? el('p', { class: 'quiet small' }, `Each brand keeps its own light. We found no public evidence either way on whether these brands share animal-test data. `, b.owner?.source ? out(b.owner.source, 'Source for the owner') : '') : ''),
+        el('section', {}, el('h2', {}, 'Reporting and research'), sources(b.sources)),
+        el('section', {}, el('h2', {}, 'See a mistake?'), el('p', { class: 'quiet small' }, b.unsure ? `${b.unsure} saved ${b.unsure === 1 ? 'page was' : 'pages were'} too unclear to use and ${b.unsure === 1 ? 'is' : 'are'} left out. ` : '', out(`https://github.com/chetanbasuray/fur-the-record/issues/new?title=${encodeURIComponent('Mistake: ' + b.name)}`, 'Report it on GitHub'))))));
+  main.firstChild.className = 'back';
+}
+function sources(own) {
+  const list = el('ul', { class: 'src' });
+  const row = (s) => el('li', {}, out(s.url, s.title), el('div', { class: 'quiet small' }, `${s.publisher}${s.contradicts ? '. Conflicts with the policy' : ''}`));
+  list.append(...own.map(row));
+  api('reading').then((r) => list.append(...r.map(row))).catch(() => {});
+  return list;
+}
+function timeline(b) {
+  const box = el('div', { class: 'wording', 'aria-live': 'polite' }), byYear = new Map(b.versions.map((v) => [Number(yr(v.ts)), v]));
+  let timer; const buttons = b.years.map(({ year, step }, i) => { const p = pan(step, 'button', { type: 'button', 'aria-label': `${year}: ${step == null ? 'no saved page' : STEPS[step].name}`, onclick: () => { halt(); show(i); } }); p.style.setProperty('--i', i); return p; });
+  const play = el('button', { class: 'btn', type: 'button' }, 'Play the years');
+  function show(i) {
+    buttons.forEach((x, j) => x.setAttribute('aria-pressed', String(i === j)));
+    const { year } = b.years[i], v = byYear.get(year);
+    box.replaceChildren(el('div', { class: 'when' }, year), v
+      ? el('div', {}, v.quotes.map((q) => el('q', {}, q)), el('p', {}, `${STEPS[v.step].says}${v.step === 5 ? `, ${v.certifier}` : ''}. `, out(v.link, `Saved page from ${month(v.ts)}`)))
+      : el('div', {}, el('p', {}, 'We have no saved page we could read from this year. The policy may have been online anyway.')));
+  }
+  const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
+  play.onclick = () => {
+    if (timer) return halt();
+    let i = 0; show(0); play.textContent = 'Stop';
+    timer = setInterval(() => { if (++i >= buttons.length) return halt(); show(i); }, 1400);
+  };
+  stop = halt; show(buttons.length - 1);
+  return el('section', { class: 'case fill' }, el('div', { class: 'casehead' }, el('h2', {}, 'What it promised each year'), buttons.length > 1 ? play : ''), el('div', { class: 'years' }, buttons.map((p, i) => el('div', {}, p, el('span', {}, b.years[i].year)))), box);
+}
+function changes(b) {
+  const at = (ts) => b.versions.find((v) => v.ts === ts), said = (v) => v.quotes.map((q) => `“${q}”`).join(' ');
+  return el('section', {}, el('h2', {}, 'When the words changed'), el('p', { class: 'quiet' }, story(b)), b.history.changes.map((c) => {
+    const x = at(c.from), y = at(c.to);
+    return el('div', { class: 'change' }, el('h3', {}, pan(x.step), pan(y.step), `${c.better ? 'Stronger' : 'Weaker'} by ${month(c.to)}`),
+      el('dl', {}, el('dt', {}, yr(x.ts)), el('dd', {}, said(x), ' ', out(x.link, 'saved page')), el('dt', {}, yr(y.ts)), el('dd', {}, said(y), ' ', out(y.link, 'saved page'))));
+  }));
+}
+function askBox(b) {
+  const input = el('input', { maxlength: 300, 'aria-label': 'Your question', placeholder: b ? `Ask about ${b.name}` : 'Ask about animal testing' }), answer = el('div', { class: 'answer', 'aria-live': 'polite' }), send = el('button', { class: 'btn' }, 'Ask');
+  async function go(q) {
+    if (!q) return input.focus();
+    input.value = q; send.disabled = true; answer.replaceChildren(el('p', { class: 'quiet' }, 'Reading the sources'));
+    try {
+      const r = await post('ask', { slug: b?.slug, question: q });
+      if (r.status === 'off_topic') answer.replaceChildren(el('p', {}, 'We can only answer questions about cosmetics brands and animal testing.'));
+      else if (r.status !== 'ok') answer.replaceChildren(el('p', {}, 'We could not find a reliable source that answers this.'));
+      else answer.replaceChildren(el('p', {}, r.sentences.map((s) => [s.text, s.cites.map((n) => el('sup', {}, el('a', { href: r.sources[n - 1].url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Source ${n}` }, n))), ' '])), el('ol', {}, r.sources.map((s) => el('li', {}, out(s.url, s.title), `, ${s.publisher}`))));
+    } catch (e) { answer.replaceChildren(el('p', {}, e.message)); }
+    send.disabled = false;
+  }
+  const tries = b ? ['Did the promise change?', 'What does an exception for the law mean?'] : ['Is “cruelty free” a legal term?', 'Does the EU ban animal testing for cosmetics?'];
+  return el('section', { class: 'ask' }, el('h2', {}, 'Ask a question'), el('p', { class: 'quiet small' }, 'AI writes the answer from the sources on this site. Sentences without a source are removed.'),
+    el('form', { onsubmit: (e) => { e.preventDefault(); go(input.value.trim()); } }, input, send), el('div', { class: 'row tries' }, tries.map((t) => el('button', { class: 'btn second', type: 'button', onclick: () => go(t) }, t))), answer);
+}
+
+/* A brand we do not have yet */
+async function waiting(slug) {
+  let on = true; stop = () => { on = false; };
+  const box = el('section', { class: 'wait', 'aria-live': 'polite' }); main.replaceChildren(box);
+  let shown;
+  while (on) {
+    let s;
+    try { s = await api(`line/${slug}`); } catch (e) {
+      if (!on) return;
+      if (e.status === 404) { document.title = 'Not here yet | Fur the Record'; box.replaceChildren(el('h1', {}, 'We don’t have this brand yet'), el('p', { class: 'quiet' }, 'Look it up by name and we will add it to the research line.'), searchBox()); return; }
+      box.replaceChildren(el('h1', {}, 'The research server is not answering'), el('p', { class: 'quiet' }, e.message)); return;
+    }
+    if (!on) return;
+    if (['done', 'none'].includes(s.status)) { await load(); return route(); }
+    const text = JSON.stringify(s);
+    if (text !== shown) {
+      shown = text; document.title = `${s.name}: being researched | Fur the Record`;
+      box.replaceChildren(el('h1', {}, s.status === 'researching' ? `Researching ${s.name}` : `We don’t have ${s.name} yet`),
+        el('p', {}, s.status === 'researching' ? `Right now: ${s.progress ?? 'starting'}.` : `It is number ${s.place} in line. Brands that more people ask for go first.`),
+        el('p', { class: 'quiet' }, 'We read old copies of its website one by one, slowly, so the web archive is not overloaded. This page updates by itself, and the result stays at this address.'), link('/', 'See finished brands'));
+      box.lastChild.className = 'btn second';
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}
+
+/* Method */
+function how() {
+  document.title = 'How it works | Fur the Record';
+  const p = (...t) => el('p', {}, ...t);
+  main.replaceChildren(el('article', { class: 'prose' },
+    el('h1', {}, 'How it works'),
+    p('In the US, “cruelty free” has no legal definition. A brand can change what it means by the words without telling anyone. Old copies of its website still show what it said before, so we read those.'),
+    el('h2', {}, 'What the colours mean'), el('ul', { class: 'steps' }, STEPS.map((s, i) => el('li', {}, pan(i), el('div', {}, s.says))), el('li', {}, pan(null), el('div', {}, 'We found no saved page we could read. This is not a mark against the brand'))),
+    p('Reliable reporting that conflicts with a policy holds the light at yellow. A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
+    el('h2', {}, 'From an old web page to a colour'),
+    p('The Wayback Machine keeps dated copies of websites. For each brand we take up to two copies of the policy page per year.'),
+    p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out until a person has looked at it.'),
+    p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory.'),
+    el('h2', {}, 'What this cannot tell you'),
+    el('ul', {}, el('li', {}, 'What happens in a laboratory. We only see what companies publish.'), el('li', {}, 'Whether a certificate is still valid. The darkest green means the policy names a certifier. We have not asked the certifier.'), el('li', {}, 'Why a page is missing. An empty pan means the archive has no copy we could read.'), el('li', {}, 'Everything a company says. A policy may also live in a report or on a page we did not find.'), el('li', {}, 'How often the AI misreads a page. We have not measured that yet, so open the saved page before you rely on a colour.')),
+    p('A photo you upload is sent to the model to read the brand name and is not stored. When you look up a new brand we store its name and a scrambled visitor code that changes every day.'),
+    el('div', { class: 'two' }), el('h2', {}, 'General reading'), sources([])));
+  main.querySelector('.two').replaceWith(Object.assign(askBox(null)));
+}
+const problem = (text) => main.replaceChildren(el('section', { class: 'wait' }, el('h1', {}, 'This page did not load'), el('p', {}, text), el('button', { class: 'btn', onclick: () => location.reload() }, 'Try again')));
+
+async function load() { const d = await api('brands'); STEPS = d.steps; brands = d.brands; }
+async function route() {
+  stop(); stop = () => {};
+  const m = location.pathname.match(/^\/brand\/([a-z0-9-]+)\/?$/);
+  if (m) await brandPage(m[1]); else if (location.pathname === '/how') how(); else home();
+}
+async function go(path) { history.pushState(null, '', path); await route(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-link]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault(); go(a.getAttribute('href'));
+});
+addEventListener('popstate', route);
+drawTheme();
+load().then(route).catch((e) => problem(e.message));

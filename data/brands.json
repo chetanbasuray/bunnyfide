@@ -1,0 +1,6 @@
+[
+  { "name": "Urban Decay", "domains": ["urbandecay.com"], "pages": ["www.urbandecay.com/Animal-Testing-Policy/animal-testing-policy,default,pg.html"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/" },
+  { "name": "The Body Shop", "domains": ["thebodyshop.com"], "pages": ["www.thebodyshop-usa.com/values/AgainstAnimalTesting.aspx", "www.thebodyshop.com/against-animal-testing"] },
+  { "name": "L'Oréal", "domains": ["loreal.com"], "pages": ["www.loreal.com/csr-commitments/loreal-answers/the-question-of-animal-testing.aspx"] },
+  { "name": "MAC", "domains": ["maccosmetics.com"], "pages": ["www.maccosmetics.com/animaltesting"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands" }
+]

@@ -1,0 +1,28 @@
+# The VM is shared with other projects, so every service has a hard limit.
+services:
+  api:
+    build: .
+    image: fur-the-record
+    env_file: .env
+    environment: { ORIGIN_TOKEN: "${ORIGIN_TOKEN:?missing in .env}" }
+    restart: always
+    mem_limit: 256m
+    cpus: 0.5
+    volumes: [store:/app/store]
+  researcher:
+    image: fur-the-record
+    command: node src/worker.js
+    env_file: .env
+    restart: always
+    mem_limit: 256m
+    cpus: 0.5
+    volumes: [store:/app/store]
+    depends_on: [api]
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.7
+    command: tunnel --no-autoupdate run
+    environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:?missing in .env}" }
+    restart: always
+    mem_limit: 128m
+volumes:
+  store:

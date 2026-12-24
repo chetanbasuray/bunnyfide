@@ -1,0 +1,1 @@
+{"name":"fur-the-record","private":true,"type":"module","license":"MIT","engines":{"node":">=24"},"scripts":{"start":"node src/server.js","research":"node src/worker.js","test":"node --test"}}

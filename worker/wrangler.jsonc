@@ -1,0 +1,13 @@
+{
+  "name": "fur-the-record",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": { "directory": "../public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "triggers": { "crons": ["*/10 * * * *"] },
+  // Both ids are filled in when the Cloudflare side is set up. They are not secret.
+  "kv_namespaces": [{ "binding": "COPY", "id": "SET_AT_SETUP" }],
+  "vpc_services": [{ "binding": "ORIGIN", "service_id": "SET_AT_SETUP" }]
+}

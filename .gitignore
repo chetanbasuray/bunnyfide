@@ -1,0 +1,8 @@
+node_modules/
+.env
+data/*.db*
+.wrangler/
+.DS_Store
+.claude/
+# Private planning notes
+docs/superpowers/

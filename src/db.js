@@ -1,0 +1,57 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]', found INTEGER NOT NULL DEFAULT 0,
+  owner TEXT, owner_url TEXT, seed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', progress TEXT, tries INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER NOT NULL DEFAULT 0, researched_at INTEGER, updated_at INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS captures(slug TEXT, url TEXT, ts TEXT, passages TEXT, step INTEGER, facts TEXT, status TEXT, PRIMARY KEY(slug, url, ts));
+CREATE TABLE IF NOT EXISTS sources(slug TEXT, kind TEXT, title TEXT, url TEXT, publisher TEXT, excerpt TEXT, contradicts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(slug, url));
+CREATE TABLE IF NOT EXISTS requests(slug TEXT, day TEXT, visitor TEXT, PRIMARY KEY(slug, day, visitor));
+CREATE TABLE IF NOT EXISTS spend(day TEXT, pool TEXT, usd REAL NOT NULL, PRIMARY KEY(day, pool));
+`;
+export const slugify = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f'’.]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+
+export function openDb(path) {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;' + SCHEMA);
+  const get = (q, ...a) => db.prepare(q).get(...a);
+  const all = (q, ...a) => db.prepare(q).all(...a);
+  const run = (q, ...a) => db.prepare(q).run(...a);
+
+  // Visitors' requests first (most wanted first), then the starting list, then the oldest check.
+  const LINE = `SELECT b.*, (SELECT count(*) FROM requests r WHERE r.slug=b.slug) AS wanted FROM brands b
+    WHERE b.status IN ('queued','researching') ORDER BY (b.status='researching') DESC, wanted DESC, seed DESC, b.rowid`;
+  return {
+    get, all, run,
+    close: () => db.close(),
+    backup(path) { rmSync(path, { force: true }); run('VACUUM INTO ?', path); },
+    brand: (slug) => get('SELECT * FROM brands WHERE slug=?', slug),
+    set(slug, fields) {
+      const k = Object.keys(fields);
+      run(`UPDATE brands SET ${k.map((x) => x + '=?').join(',')}, updated_at=? WHERE slug=?`, ...Object.values(fields), Date.now(), slug);
+    },
+    line: () => all(LINE),
+    next(now = Date.now(), staleMs = 30 * 864e5) {
+      return all(LINE).find((b) => b.retry_at <= now)
+        ?? get("SELECT * FROM brands WHERE status IN ('done','none') AND researched_at < ? AND retry_at <= ? ORDER BY researched_at LIMIT 1", now - staleMs, now);
+    },
+    seed(b) {
+      run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,seed) VALUES(?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
+        name=excluded.name, domains=excluded.domains, pages=CASE found WHEN 1 THEN pages ELSE excluded.pages END, owner=excluded.owner, owner_url=excluded.owner_url, seed=1`,
+      slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null);
+    },
+    // A daily changing hash, so an address can never be read back or followed to the next day.
+    visitor: (ip, salt, now) => createHash('sha256').update(`${salt}|${today(now)}|${ip}`).digest('hex').slice(0, 16),
+    newToday: (visitor, now) => get('SELECT count(*) n FROM requests WHERE visitor=? AND day=?', visitor, today(now)).n,
+    want(slug, name, visitor, now) {
+      run("INSERT OR IGNORE INTO brands(slug,name,updated_at) VALUES(?,?,?)", slug, name, Date.now());
+      run('INSERT OR IGNORE INTO requests VALUES(?,?,?)', slug, today(now), visitor);
+    },
+    spent: (pool, day = today()) => get('SELECT coalesce(sum(usd),0) s FROM spend WHERE pool=? AND day=?', pool, day).s,
+    spentTotal: () => get('SELECT coalesce(sum(usd),0) s FROM spend').s,
+    addSpend: (pool, usd, day = today()) => run('INSERT INTO spend VALUES(?,?,?) ON CONFLICT(day,pool) DO UPDATE SET usd=usd+excluded.usd', day, pool, usd),
+  };
+}
