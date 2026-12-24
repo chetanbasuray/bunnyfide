@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS requests(slug TEXT, day TEXT, visitor TEXT, PRIMARY K
 CREATE TABLE IF NOT EXISTS spend(day TEXT, pool TEXT, usd REAL NOT NULL, PRIMARY KEY(day, pool));
 `;
 export const slugify = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f'’.]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Same but for one letter added, missing or changed.
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + (a.length >= b.length)) === b.slice(i + (b.length >= a.length));
+}
 export const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
 
 export function openDb(path) {
@@ -31,7 +37,12 @@ export function openDb(path) {
     backup(path) { rmSync(path, { force: true }); run('VACUUM INTO ?', path); },
     brand: (slug) => get('SELECT * FROM brands WHERE slug=?', slug),
     // "NYX" and "MAC Cosmetics" are brands we already have.
-    find: (slug) => get('SELECT * FROM brands WHERE slug=?1 OR EXISTS (SELECT 1 FROM json_each(aliases) WHERE value=?1)', slug),
+    // People type "cover girl", "l oreal" and "maybeline". Exact names win, then spacing, then one wrong letter in a longer name.
+    find(slug) {
+      const rows = all('SELECT * FROM brands ORDER BY seed DESC, rowid'), names = (b) => [b.slug, ...JSON.parse(b.aliases)], bare = (x) => x.replaceAll('-', ''), me = bare(slug);
+      return rows.find((b) => b.slug === slug) ?? rows.find((b) => names(b).includes(slug)) ?? rows.find((b) => names(b).some((n) => bare(n) === me))
+        ?? (me.length >= 7 ? rows.find((b) => names(b).some((n) => oneOff(bare(n), me))) : undefined);
+    },
     set(slug, fields) {
       const k = Object.keys(fields);
       run(`UPDATE brands SET ${k.map((x) => x + '=?').join(',')}, updated_at=? WHERE slug=?`, ...Object.values(fields), Date.now(), slug);

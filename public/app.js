@@ -54,6 +54,7 @@ const SAY = {
 async function api(path, options) {
   let r; try { r = await fetch('/api/' + path, options); } catch { throw new Error('No connection. Check your internet and try again.'); }
   const d = await r.json().catch(() => ({}));
+  if (d.error === 'check') { location.reload(); return new Promise(() => {}); } // the visit ran out, so the check at the door runs again
   if (!r.ok) throw Object.assign(new Error(SAY[d.error] ?? 'That did not work. Try again in a minute.'), { code: d.error, status: r.status });
   return d;
 }
@@ -308,7 +309,7 @@ function how() {
     p('The light needs a saved page from the last two years. If the newest one is older, we show no colour for today and say what the last known page said.'),
     p('A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
     el('h2', {}, 'From an old web page to a colour'),
-    p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year.'),
+    p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year. The links open the closest copy in the Wayback Machine, so its date can differ a little from the one we read.'),
     p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out.'),
     p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory. ', link('/ai', 'See everything we use AI for'), '.'),
     el('h2', {}, 'What this cannot tell you'),

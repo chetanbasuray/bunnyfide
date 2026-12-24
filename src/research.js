@@ -30,6 +30,7 @@ const CHECK = {
 
 // Facts from the model, each checked twice: by code (is the quote there?) and by the decision model (does it say so?).
 export async function readPolicy(ai, text) {
+  if (!/\b(the|our|we|not|and)\b/i.test(text)) return { status: 'skip' }; // the checks below are only proven on English
   const about = verdict(await ai.decide('research', "Does this text state a cosmetics company's own position on testing its products on animals?", text));
   if (about === 'no') return { status: 'skip' };
   const f = await ai.json('research', SYSTEM, `<<<\n${text}\n>>>`, FACTS);
@@ -37,12 +38,14 @@ export async function readPolicy(ai, text) {
   const doubts = about === 'unsure' ? ['topic'] : [];
   const holds = async (quote, q, sure) => (onPage(quote, text) ? verdict(await ai.decide('research', q, quote), sure) : 'missing');
   // On known quotes, real promises scored 0.79 and up, slogans and hopes 0.69 and below.
-  const s = await holds(f.stance_quote, CHECK[f.stance], 0.75);
+  if (f.stance !== 'unclear' && f.stance_quote && !/\b(the|our|we|not|and|no|never|is|are)\b/i.test(f.stance_quote)) return { status: 'skip' };
+  const s = await holds(f.stance_quote, CHECK[f.stance] + (f.stance === 'no_tests' && f.legal_exception ? ' "Not unless the law requires it" counts as yes.' : ''), 0.75);
   if (s !== 'yes') doubts.push(`stance: ${s}`);
   // Never show a brand as worse than its page: a low step needs the whole text to agree.
   if (f.stance !== 'no_tests' && (await ai.decide('research', CHECK.no_tests.replace('this quote', 'any part of this text'), text)) >= 0.5) doubts.push('stance: may be better');
   // The larger model sometimes misses that the same sentence also covers ingredients or others.
   if (f.stance === 'no_tests' && !f.covers_others && /ingredient|raw material|supplier|on our behalf|for us\b/i.test(f.stance_quote)) Object.assign(f, { covers_others: true, others_quote: f.stance_quote });
+  if (/\b(most|many|some|majority)\b[^.]*\b(ingredients|materials|suppliers)\b/i.test(f.others_quote)) f.covers_others = false; // "most are not tested" is not a full promise
   for (const [field, quote, q] of [['legal_exception', f.legal_quote, CHECK.legal], ['covers_others', f.others_quote, CHECK.others]]) {
     if (!f[field]) continue;
     const r = await holds(quote, q);
@@ -72,14 +75,19 @@ export function policyRows(rows, known) {
     if (!listed && (!(/animal|cruelty/.test(path) || MAYBE.test(path)) || SKIP.test(path))) continue;
     best.set(key, { ...r, rank: listed ? 4 : rank(path) });
   }
+  const foreign = (u) => { const m = u.match(/\/([a-z]{2})[-_]([a-z]{2})(?=\/|$)/i); return m && ![m[1], m[2]].some((x) => x.toLowerCase() === 'en'); };
+  for (const [k, r] of best) if (r.rank < 4 && foreign(r.url)) best.delete(k);
   const all = [...best.values()], sure = all.filter((r) => r.rank > 1);
   return (sure.length ? sure : all).sort((a, b) => b.rank - a.rank || abroad(a.url) - abroad(b.url) || a.url.length - b.url.length).slice(0, PER_CRAWL);
 }
 
+// News about one brand of a group does not speak for the whole group.
+export const aboutOther = (r, owns) => (r.step >= 3 && owns.some((n) => `${r.facts.stance_quote} ${r.facts.certifier_quote}`.includes(n)) ? { ...r, status: 'review' } : r);
+
 const halfOf = (ts) => ts.slice(0, 4) + (Number(ts.slice(4, 6)) > 6 ? 'b' : 'a');
 
 export async function researchBrand({ brand, db, ai, archive, web, log = () => {} }) {
-  const { slug } = brand;
+  const { slug } = brand, owns = db.all('SELECT name FROM brands WHERE owner=?', slug).map((b) => b.name);
   const say = (t) => { db.set(slug, { status: 'researching', progress: t }); log(`${slug}: ${t}`); };
   say('looking for its website');
   const crawls = await archive.crawls();
@@ -105,7 +113,7 @@ export async function researchBrand({ brand, db, ai, archive, web, log = () => {
       const text = html ? passages(textOf(html)) : '';
       const hash = createHash('sha1').update(text).digest('hex');
       const same = text && db.get('SELECT * FROM captures WHERE slug=? AND passages=? LIMIT 1', slug, `${hash}\n${text}`);
-      const r = !text ? { status: 'skip' } : same ? { status: same.status, facts: JSON.parse(same.facts), step: same.step } : await readPolicy(ai, text);
+      const r = !text ? { status: 'skip' } : same ? { status: same.status, facts: JSON.parse(same.facts), step: same.step } : aboutOther(await readPolicy(ai, text), owns);
       db.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?)', slug, c.url, c.ts, `${hash}\n${text}`, r.step ?? null, JSON.stringify(r.facts ?? null), r.status, `${c.file} ${c.offset} ${c.length}`);
       if (r.status === 'ok' && r.step !== 3) covered.add(halfOf(c.ts));
     }

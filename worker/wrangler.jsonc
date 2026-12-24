@@ -5,9 +5,15 @@
   "workers_dev": true,
   "preview_urls": false,
   "send_metrics": false,
-  "assets": { "directory": "../public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "../public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
   "triggers": { "crons": ["*/10 * * * *"] },
-  // Both ids are filled in when the Cloudflare side is set up. They are not secret.
-  "kv_namespaces": [{ "binding": "COPY", "id": "SET_AT_SETUP" }],
-  "vpc_services": [{ "binding": "ORIGIN", "service_id": "SET_AT_SETUP" }]
+  // The ids and the site key are not secret. GATE_KEY, TURNSTILE_SECRET and ORIGIN_TOKEN are, and live in Cloudflare.
+  "kv_namespaces": [{ "binding": "COPY", "id": "ea11933a3d274115831319718999385c" }],
+  "vpc_services": [{ "binding": "ORIGIN", "service_id": "01a2a8f6-11bc-7303-96f9-3ac7ce04e308" }],
+  // Requests per minute: one visitor on the site, and one address at the door.
+  "ratelimits": [
+    { "name": "PACE", "namespace_id": "4101", "simple": { "limit": 240, "period": 60 } },
+    { "name": "DOOR", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "vars": { "SITE_HOST": "bunnyfide.itischetanhere.workers.dev", "TURNSTILE_SITE_KEY": "0x4AAAAAAHABEVkfFCmasJOr" }
 }

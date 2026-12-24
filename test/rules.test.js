@@ -44,6 +44,8 @@ test('a shorter mention on another page is not a weaker promise', () => {
   const all = [v('20081001', 3, 'about'), v('20140401', 5, 'policy'), v('20171101', 3, 'article'), v('20191001', 5, 'policy'), v('20210101', 3, 'about'), v('20220101', 3, 'about'), v('20231201', 5, 'policy')];
   const { kept, mentions } = settle(all);
   assert.deepEqual(kept.map((x) => x.step), [3, 5, 5, 5]); assert.equal(mentions.length, 3);
+  assert.deepEqual(settle([v('20200101', 5, 'policy'), v('20260101', 3, 'our-story')]).kept.map((x) => x.step), [5], 'also years later');
+  assert.deepEqual(settle([v('20200101', 2, 'policy'), v('20210101', 3, 'purpose'), v('20220101', 2, 'policy')]).kept.map((x) => x.step), [2, 2], 'silence does not drop an exception');
   // The same page getting shorter is a real change, and so is an exception on any page.
   assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 3, 'policy')]).mentions.length, 0);
   assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 2, 'faq')]).mentions.length, 0);

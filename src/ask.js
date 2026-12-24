@@ -11,7 +11,7 @@ export async function sourcesFor({ slug, question, db, web, reading }) {
   if (b) {
     let prev;
     const caps = b.versions.filter((v, i) => { const keep = v.step !== prev || i === b.versions.length - 1; prev = v.step; return keep; });
-    for (const v of caps) list.push({ title: `${b.name} policy page, saved ${day(v.ts)}`, publisher: 'Company website, via the Wayback Machine', url: v.link, text: `On ${day(v.ts)} the policy page of ${b.name} said: ${v.quotes.map((q) => `"${q}"`).join(' ')} (our reading: ${STEPS[v.step].says})` });
+    for (const v of caps) list.push({ title: `${b.name} policy page, saved ${day(v.ts)}`, publisher: 'Company website, saved copy', url: v.link, text: `On ${day(v.ts)} the policy page of ${b.name} said: ${v.quotes.map((q) => `"${q}"`).join(' ')} (our reading: ${STEPS[v.step].says})` });
     for (const s of b.sources) list.push({ title: s.title, publisher: s.publisher, url: s.url, text: s.excerpt });
   }
   for (const r of reading) list.push({ title: r.title, publisher: r.publisher, url: r.url, text: r.says });

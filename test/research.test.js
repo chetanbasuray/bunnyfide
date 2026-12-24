@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
-import { researchBrand, readPolicy, policyRows } from '../src/research.js';
+import { researchBrand, readPolicy, policyRows, aboutOther } from '../src/research.js';
 import { ArchiveError } from '../src/archive.js';
 import { brandView } from '../src/view.js';
 
@@ -66,4 +66,12 @@ test('falls back to other pages, and prefers an English site', () => {
   const row = (url) => ({ url, status: '200', mime: 'text/html', languages: 'eng' });
   assert.deepEqual(policyRows([row('https://b.com/our-values'), row('https://b.com/shop')], []).map((r) => r.url), ['https://b.com/our-values']);
   assert.equal(policyRows([row('https://b.com/pl/pl/a/animal-testing'), row('https://b.com/uk/en/a/animal-testing-policy')], [])[0].url, 'https://b.com/uk/en/a/animal-testing-policy');
+});
+
+test('half promises, other languages and news about one brand do not count for the whole', async () => {
+  const most = 'Most of the raw materials that we use are not tested on animals';
+  assert.equal((await readPolicy(fake(facts({ covers_others: true, others_quote: most })), `${TEXT} ${most}`)).step, 3);
+  assert.equal((await readPolicy(fake(facts()), 'Svi proizvodi imaju potvrdu programa')).status, 'skip');
+  assert.deepEqual(policyRows([{ url: 'https://b.com/hr-hr/animal-testing', status: '200', mime: 'text/html' }], []), []);
+  assert.equal(aboutOther({ status: 'ok', step: 5, facts: { stance_quote: 'Garnier does not test', certifier_quote: '' } }, ['Garnier']).status, 'review');
 });

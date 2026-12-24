@@ -1,21 +1,21 @@
-// Serves the pages and keeps a copy of every finished brand in KV, so they open even when the server is off.
+import { guard } from './gate.js';
+
+// Serves the pages and keeps a copy of every finished brand in KV, so they open even when the server is off. gate.js stands in front of all of it.
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' };
-const reply = (body, status = 200, cache = 'no-store') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { ...JSON_HEADERS, 'Cache-Control': cache } });
+const reply = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { ...JSON_HEADERS, 'Cache-Control': 'no-store' } });
 
 const origin = (env, path, init = {}) => env.ORIGIN.fetch(`http://api:8080${path}`, {
-  ...init, headers: { ...init.headers, 'x-ftr-token': env.ORIGIN_TOKEN }, signal: AbortSignal.timeout(init.method === 'POST' ? 95_000 : 15_000),
+  ...init, headers: { ...init.headers, 'x-ftr-token': env.ORIGIN_TOKEN }, signal: AbortSignal.timeout(init.method === 'POST' ? 95_000 : 6_000),
 });
 
-// Every ten minutes, if a brand was finished: refresh every page, because family lights appear on other brands too.
+// Every ten minutes: copy the next finished brands, a few at a time because the free plan allows 50 requests to the server per run.
 export async function copy(env) {
   const since = (await env.COPY.get('since')) ?? '0';
-  const changed = JSON.parse(await ok(await origin(env, `/api/changed?since=${since}`)));
+  const changed = JSON.parse(await ok(await origin(env, `/api/changed?since=${since}`))).slice(0, 20);
   if (!changed.length) return 0;
-  const list = await ok(await origin(env, '/api/brands'));
-  const pages = [['brands', list], ['reading', await ok(await origin(env, '/api/reading'))]];
-  for (const { slug } of JSON.parse(list).brands) pages.push([`brand/${slug}`, await ok(await origin(env, `/api/brand/${slug}`))]);
-  // The free plan allows 1000 writes a day, so only what differs is written.
-  for (const [k, v] of pages) if ((await env.COPY.get(k)) !== v) await env.COPY.put(k, v);
+  const pages = [];
+  for (const p of ['brands', 'reading', ...changed.map((b) => `brand/${b.slug}`)]) pages.push([p, await ok(await origin(env, `/api/${p}`))]);
+  for (const [k, v] of pages) await env.COPY.put(k, v);
   await env.COPY.put('since', String(changed.at(-1).published));
   return changed.length;
 }
@@ -28,10 +28,11 @@ export async function api(req, env) {
     if (req.method === 'GET') {
       const kept = /^(brands|reading|brand\/[a-z0-9-]{1,80})$/.test(path);
       if (!kept && !/^line\/[a-z0-9-]{1,80}$/.test(path)) return reply({ error: 'not_found' }, 404);
+      // The server knows best. The copy is for when it is off.
+      const r = await origin(env, `/api/${path}`, { headers: visitor }).catch(() => null);
+      if (r && r.status < 500) return reply(await r.text(), r.status);
       const saved = kept && (await env.COPY.get(path));
-      if (saved) return reply(saved, 200, 'public, max-age=60');
-      const r = await origin(env, `/api/${path}`, { headers: visitor });
-      return reply(await r.text(), r.status);
+      return saved ? reply(saved) : reply({ error: 'offline' }, 503);
     }
     if (req.method === 'POST' && ['request', 'ask', 'photo'].includes(path)) {
       if (Number(req.headers.get('Content-Length') ?? 0) > 4e6) return reply({ error: 'too_big' }, 413);
@@ -43,6 +44,6 @@ export async function api(req, env) {
 }
 
 export default {
-  fetch: (req, env) => (new URL(req.url).pathname.startsWith('/api/') ? api(req, env) : env.ASSETS.fetch(req)),
+  fetch: (req, env) => guard(req, env, () => (new URL(req.url).pathname.startsWith('/api/') ? api(req, env) : env.ASSETS.fetch(req))),
   scheduled: (event, env, ctx) => ctx.waitUntil(copy(env)),
 };

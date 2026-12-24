@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb, slugify } from '../src/db.js';
@@ -37,4 +37,14 @@ test('a backup can be opened and replaced', () => {
   db.seed({ name: 'Acme' });
   db.backup(join(dir, 'b.db')); db.backup(join(dir, 'b.db'));
   assert.equal(openDb(join(dir, 'b.db')).brand('acme').name, 'Acme');
+});
+
+test('finds a brand the way people type it', () => {
+  const db = openDb(':memory:');
+  for (const b of JSON.parse(readFileSync(new URL('../data/brands.json', import.meta.url)))) db.seed(b);
+  const is = (typed, name) => assert.equal(db.find(slugify(typed))?.name, name, typed);
+  for (const x of ['loreal', "L'Oreal", 'l oreal', 'Loreal Paris']) is(x, "L'Oréal Paris");
+  is('estee lauder', 'Estée Lauder'); is('cover girl', 'CoverGirl'); is('maybeline', 'Maybelline'); is('ysl', 'YSL Beauty'); is('fenty', 'Fenty Beauty'); is('p&g', 'Procter & Gamble');
+  is('mars', undefined); is('Acme', undefined);
+  const slugs = db.all('SELECT slug, owner FROM brands'); for (const b of slugs) assert.ok(!b.owner || slugs.some((x) => x.slug === b.owner), b.slug);
 });

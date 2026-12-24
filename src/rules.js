@@ -23,18 +23,15 @@ const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
 // An old page says nothing about today, so a light needs a page from the last two years.
 const FRESH = 24;
 
-// An "About us" page that only says "we never test" is silent on suppliers, but the policy page may still say more.
-// So a weaker step that comes from silence on another page is a mention. It never counts as a weaker promise.
-const NEAR = 36;
+// An "About us" page that only says "we never test" is silent on suppliers and on the law, but the policy page may still say more.
+// So silence on another page is a mention. It never counts as a weaker promise, and never as an exception that was dropped.
 export function settle(versions) {
-  const v = [...versions].sort((a, b) => a.ts.localeCompare(b.ts)), kept = [], mentions = [];
-  const fuller = (x, y) => y.step > x.step && y.page !== x.page;
-  v.forEach((x, i) => {
-    const before = kept.at(-1), after = v.slice(i + 1).find((y) => fuller(x, y));
-    const silent = (x.step === 3 || x.step === 4) && before && fuller(x, before)
-      && (months(x.ts) - months(before.ts) <= NEAR || (after && months(after.ts) - months(x.ts) <= NEAR));
+  const kept = [], mentions = [];
+  for (const x of [...versions].sort((a, b) => a.ts.localeCompare(b.ts))) {
+    const before = kept.at(-1);
+    const silent = (x.step === 3 || x.step === 4) && before && x.page !== before.page && (before.step > x.step || before.step === 2);
     (silent ? mentions : kept).push(x);
-  });
+  }
   return { kept, mentions };
 }
 
