@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - run: npm test
-      - run: docker build -t fur-the-record .
+      - run: docker build -t bunnyfide .
 
   # Both jobs wait until the repository variable DEPLOY is set to "on".
   server:

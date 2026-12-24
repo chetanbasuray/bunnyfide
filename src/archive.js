@@ -3,6 +3,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
+// The project's first name, kept on purpose: archives know this reader by it.
 const UA = 'fur-the-record/1.0 (open source; reads public policy pages)';
 const DATA = 'https://data.commoncrawl.org/', LIST = 'https://index.commoncrawl.org/collinfo.json';
 const CHUNK = 65_536, MANY = 12, END = '\uffff';

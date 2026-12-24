@@ -121,7 +121,7 @@ function label() {
     const x = c.getContext('2d'); x.fillStyle = '#f3dcd6'; x.fillRect(0, 0, 512, 512);
     x.strokeStyle = '#d9b3ac'; x.lineWidth = 3; for (const r of [236, 226, 60]) { x.beginPath(); x.arc(256, 256, r, 0, 7); x.stroke(); }
     x.fillStyle = '#2a1c22'; x.textAlign = 'center'; let size = 74; do x.font = `600 ${size--}px Schibsted, sans-serif`; while (x.measureText(name).width > 380 && size > 20); x.fillText(name, 256, 172);
-    x.font = '500 30px Schibsted, sans-serif'; x.fillText('Fur the Record', 256, 372); x.beginPath(); x.arc(256, 256, 13, 0, 7); x.fill(); t.needsUpdate = true;
+    x.font = '500 30px Schibsted, sans-serif'; x.fillText('Bunnyfide', 256, 372); x.beginPath(); x.arc(256, 256, 13, 0, 7); x.fill(); t.needsUpdate = true;
   };
   return t;
 }

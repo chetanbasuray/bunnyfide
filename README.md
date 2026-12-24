@@ -1,4 +1,4 @@
-# Fur the Record
+# Bunnyfide
 
 Look up a makeup brand and see what it promised about animal testing, year by year.
 

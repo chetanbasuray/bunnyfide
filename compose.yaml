@@ -2,7 +2,7 @@
 services:
   api:
     build: .
-    image: fur-the-record
+    image: bunnyfide
     env_file: .env
     environment: { ORIGIN_TOKEN: "${ORIGIN_TOKEN:?missing in .env}" }
     restart: always
@@ -11,7 +11,7 @@ services:
     volumes: [store:/app/store]
   researcher:
     build: .
-    image: fur-the-record
+    image: bunnyfide
     command: node src/worker.js
     env_file: .env
     restart: always

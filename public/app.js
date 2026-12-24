@@ -141,7 +141,7 @@ function stage(name, years, onpick) {
 
 /* Home */
 function home() {
-  document.title = 'Fur the Record';
+  document.title = 'Bunnyfide';
   const shown = brands.filter((b) => b.years.length);
   // The brand with the most different promises makes the best first record.
   const kinds = (b) => new Set(b.years.map((y) => y.step)).size, shelf = [...shown].sort((a, b) => kinds(b) - kinds(a) || b.years.length - a.years.length);
@@ -195,7 +195,7 @@ function story(b) {
 async function brandPage(slug) {
   let b;
   try { b = await api(`brand/${slug}`); } catch (e) { return e.status === 404 ? waiting(slug) : problem(e.message); }
-  document.title = `${b.name} and animal testing | Fur the Record`;
+  document.title = `${b.name} and animal testing | Bunnyfide`;
   const family = [b.owner?.name && { ...b.owner, role: 'Owner' }, ...b.sisters.map((s) => ({ ...s, role: 'Same owner' })), ...b.owns.map((s) => ({ ...s, role: 'Owned brand' }))].filter(Boolean);
   const top = el('section', { class: 'head' },
     el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction')))),
@@ -210,7 +210,7 @@ async function brandPage(slug) {
         el('section', {}, el('h2', {}, 'Family'), family.length ? el('ul', { class: 'fam' }, family.map((f) => el('li', {}, pan(f.step), link(`/brand/${f.slug}`, f.name), el('span', { class: 'quiet' }, f.role)))) : el('p', { class: 'quiet small' }, 'We have not confirmed who owns this brand.'),
           family.length ? el('p', { class: 'quiet small' }, `Each brand keeps its own light. We found no public evidence either way on whether these brands share animal-test data. `, b.owner?.source ? out(b.owner.source, 'Source for the owner') : '') : ''),
         el('section', {}, el('h2', {}, 'Reporting and research'), sources(b.sources)),
-        el('section', {}, el('h2', {}, 'See a mistake?'), el('p', { class: 'quiet small' }, b.unsure ? `${b.unsure} saved ${b.unsure === 1 ? 'page was' : 'pages were'} too unclear to use and ${b.unsure === 1 ? 'is' : 'are'} left out. ` : '', out(`https://github.com/chetanbasuray/fur-the-record/issues/new?title=${encodeURIComponent('Mistake: ' + b.name)}`, 'Report it on GitHub'))))));
+        el('section', {}, el('h2', {}, 'See a mistake?'), el('p', { class: 'quiet small' }, b.unsure ? `${b.unsure} saved ${b.unsure === 1 ? 'page was' : 'pages were'} too unclear to use and ${b.unsure === 1 ? 'is' : 'are'} left out. ` : '', out(`https://github.com/chetanbasuray/bunnyfide/issues/new?title=${encodeURIComponent('Mistake: ' + b.name)}`, 'Report it on GitHub'))))));
   main.firstChild.className = 'back';
 }
 function sources(own) {
@@ -278,7 +278,7 @@ async function waiting(slug) {
     let s;
     try { s = await api(`line/${slug}`); } catch (e) {
       if (!on) return;
-      if (e.status === 404) { document.title = 'Not here yet | Fur the Record'; box.replaceChildren(el('h1', {}, 'We don’t have this brand yet'), el('p', { class: 'quiet' }, 'Look it up by name and we will add it to the research line.'), searchBox()); return; }
+      if (e.status === 404) { document.title = 'Not here yet | Bunnyfide'; box.replaceChildren(el('h1', {}, 'We don’t have this brand yet'), el('p', { class: 'quiet' }, 'Look it up by name and we will add it to the research line.'), searchBox()); return; }
       box.replaceChildren(el('h1', {}, 'The research server is not answering'), el('p', { class: 'quiet' }, e.message)); return;
     }
     if (!on) return;
@@ -286,7 +286,7 @@ async function waiting(slug) {
     if (s.status === 'failed') { box.replaceChildren(el('h1', {}, `We could not finish ${s.name}`), el('p', { class: 'quiet' }, 'The web archive stopped answering, so we have no result. This says nothing about the brand. We will try again within a month.')); return; }
     const text = JSON.stringify(s);
     if (text !== shown) {
-      shown = text; document.title = `${s.name}: being researched | Fur the Record`;
+      shown = text; document.title = `${s.name}: being researched | Bunnyfide`;
       box.replaceChildren(el('h1', {}, s.status === 'researching' ? `Researching ${s.name}` : `We don’t have ${s.name} yet`),
         el('p', {}, s.status === 'researching' ? `Right now: ${s.progress ?? 'starting'}.` : `It is number ${s.place} in line. Brands that more people ask for go first.`),
         el('p', { class: 'quiet' }, 'We read old copies of its website one by one, slowly, so the web archive is not overloaded. This page updates by itself, and the result stays at this address.'), link('/', 'See finished brands'));
@@ -298,7 +298,7 @@ async function waiting(slug) {
 
 /* Method */
 function how() {
-  document.title = 'How it works | Fur the Record';
+  document.title = 'How it works | Bunnyfide';
   const p = (...t) => el('p', {}, ...t);
   main.replaceChildren(el('article', { class: 'prose' },
     el('h1', {}, 'How it works'),
