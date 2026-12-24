@@ -1,6 +1,22 @@
 [
-  { "name": "Urban Decay", "domains": ["urbandecay.com"], "pages": ["www.urbandecay.com/Animal-Testing-Policy/animal-testing-policy,default,pg.html"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/" },
-  { "name": "The Body Shop", "domains": ["thebodyshop.com"], "pages": ["www.thebodyshop-usa.com/values/AgainstAnimalTesting.aspx", "www.thebodyshop.com/against-animal-testing"] },
-  { "name": "L'Oréal", "domains": ["loreal.com"], "pages": ["www.loreal.com/csr-commitments/loreal-answers/the-question-of-animal-testing.aspx"] },
-  { "name": "MAC", "domains": ["maccosmetics.com"], "pages": ["www.maccosmetics.com/animaltesting"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands" }
+  {"name": "Urban Decay", "domains": ["urbandecay.com"], "pages": ["www.urbandecay.com/Animal-Testing-Policy/animal-testing-policy,default,pg.html"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/"},
+  {"name": "NYX Professional Makeup", "domains": ["nyxcosmetics.com"], "pages": ["www.nyxcosmetics.com/cruelty-free-beauty", "www.nyxcosmetics.com/cruelty-free-beauty.html"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/"},
+  {"name": "The Body Shop", "domains": ["thebodyshop.com"], "pages": ["www.thebodyshop-usa.com/values/AgainstAnimalTesting.aspx", "www.thebodyshop.com/against-animal-testing"]},
+  {"name": "L'Oréal", "domains": ["loreal.com"], "pages": ["www.loreal.com/csr-commitments/loreal-answers/the-question-of-animal-testing.aspx"]},
+  {"name": "MAC", "domains": ["maccosmetics.com"], "pages": ["www.maccosmetics.com/animaltesting"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands"},
+  {"name": "Procter & Gamble", "domains": ["pg.com"], "pages": ["www.pg.com/en_US/sustainability/policies_practices/animal_welfare.shtml", "us.pg.com/cruelty-free/"]},
+  {"name": "L'Occitane", "domains": ["loccitane.com"], "pages": ["usa.loccitane.com/l'occitane's-position-on-animal-testing,82,1,38651,393149.htm"]},
+  {"name": "Estée Lauder", "domains": ["elcompanies.com"]},
+  {"name": "Clinique", "domains": ["clinique.com"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands"},
+  {"name": "Too Faced", "domains": ["toofaced.com"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands"},
+  {"name": "Smashbox", "domains": ["smashbox.com"], "owner": "Estée Lauder", "owner_url": "https://www.elcompanies.com/en/our-brands"},
+  {"name": "Maybelline", "domains": ["maybelline.com"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/"},
+  {"name": "Garnier", "domains": ["garnierusa.com"], "owner": "L'Oréal", "owner_url": "https://www.loreal.com/en/our-global-brands-portfolio/"},
+  {"name": "Coty", "domains": ["coty.com"]},
+  {"name": "CoverGirl", "domains": ["covergirl.com"], "owner": "Coty", "owner_url": "https://www.coty.com/our-brands"},
+  {"name": "Rimmel", "domains": ["rimmellondon.com"], "owner": "Coty", "owner_url": "https://www.coty.com/our-brands"},
+  {"name": "Olay", "domains": ["olay.com"], "owner": "Procter & Gamble", "owner_url": "https://us.pg.com/brands/"},
+  {"name": "NARS", "domains": ["narscosmetics.com"]},
+  {"name": "e.l.f.", "domains": ["elfcosmetics.com"]},
+  {"name": "Lush", "domains": ["lush.com"]}
 ]
