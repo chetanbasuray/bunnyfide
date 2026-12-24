@@ -310,12 +310,38 @@ function how() {
     el('h2', {}, 'From an old web page to a colour'),
     p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year.'),
     p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out.'),
-    p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory.'),
+    p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory. ', link('/ai', 'See everything we use AI for'), '.'),
     el('h2', {}, 'What this cannot tell you'),
     el('ul', {}, el('li', {}, 'What happens in a laboratory. We only see what companies publish.'), el('li', {}, 'Whether a certificate is still valid. The darkest green means the policy names a certifier. We have not asked the certifier.'), el('li', {}, 'Why a page is missing. An empty pan means the archive has no copy we could read.'), el('li', {}, 'Everything a company says. A policy may also live in a report or on a page we did not find.'), el('li', {}, 'How often the AI misreads a page. We have not measured that yet, so open the saved page before you rely on a colour.')),
     p('A photo you upload is sent to the model to read the brand name and is not stored. When you look up a new brand we store its name and a scrambled visitor code that changes every day.'),
     el('div', { class: 'two' }), el('h2', {}, 'General reading'), sources([])));
   main.querySelector('.two').replaceWith(Object.assign(askBox(null)));
+}
+/* How we use AI */
+function aiPage() {
+  document.title = 'How we use AI | Bunnyfide';
+  const p = (...t) => el('p', {}, ...t), h = (t) => el('h2', {}, t);
+  main.replaceChildren(el('article', { class: 'prose' },
+    el('h1', {}, 'How we use AI'),
+    p('AI reads old web pages for us, because there are too many to read by hand. It does not choose the colours, and it is not allowed to answer from memory.'),
+    h('Reading a brand’s policy'),
+    p('AI decides if a saved page is about animal testing, then picks out what the policy says and copies the exact words. Our code checks that those words really are on the page. A second AI model checks that they mean what the first one said. If a check fails, we leave out that point or the whole page.'),
+    h('Answering your questions'),
+    p('AI writes the answer from a list of sources we give it: the brand’s own pages, and journalism and research from publishers we chose. Every sentence must name its source, and a second model checks that the source supports it. Sentences that fail are removed. If nothing is left, we tell you we have no answer.'),
+    h('Reading a photo'),
+    p('When you upload a photo of a product, AI reads the brand name printed on it. It does nothing else with the photo.'),
+    h('Adding a new brand'),
+    p('When you ask for a brand we don’t have, AI checks that it is a real cosmetics brand. If we don’t know its website, AI suggests one, and our code checks that the brand’s name is on that site’s home page.'),
+    h('Sorting news and research'),
+    p('When a search finds articles about a brand, AI decides if they are about that brand and animal testing. Only articles from publishers on our list can appear.'),
+    h('What AI does not do'),
+    el('ul', {}, el('li', {}, 'Choose a colour. A fixed table in our code does that. You can see it on ', link('/how', 'How it works'), '.'), el('li', {}, 'Write the quotes. They are the brand’s own words, copied from the saved page.'), el('li', {}, 'Draw the record or the rabbit. Those are drawn by our code.')),
+    h('What happens to what you send'),
+    p('Your question, your photo or the name of a brand we don’t have goes to Nebius Token Factory, the service that runs the models. If we search the news to answer a question, the question also goes to Tavily, the search service. We do not store questions or photos on our server. Please leave personal details out of both.'),
+    h('The models'),
+    p('We use two open models made by NVIDIA. Nemotron 3.5 Super VL reads policies and photos and writes answers. Nemotron 3.5 Lightning is smaller and faster, and makes the yes or no checks.'),
+    h('It can still be wrong'),
+    p('We have not measured how often the AI misreads a page. Open the saved page before you rely on a colour. If you find a mistake, please ', out('https://github.com/chetanbasuray/bunnyfide/issues/new', 'report it on GitHub'), '.')));
 }
 const problem = (text) => main.replaceChildren(el('section', { class: 'wait' }, el('h1', {}, 'This page did not load'), el('p', {}, text), el('button', { class: 'btn', onclick: () => location.reload() }, 'Try again')));
 
@@ -323,7 +349,7 @@ async function load() { const d = await api('brands'); STEPS = d.steps; brands =
 async function route() {
   stop(); stop = () => {};
   const m = location.pathname.match(/^\/brand\/([a-z0-9-]+)\/?$/);
-  if (m) await brandPage(m[1]); else if (location.pathname === '/how') how(); else home();
+  if (m) await brandPage(m[1]); else if (location.pathname === '/how') how(); else if (location.pathname === '/ai') aiPage(); else home();
 }
 async function go(path) { history.pushState(null, '', path); await route(); scrollTo(0, 0); main.focus({ preventScroll: true }); }
 document.addEventListener('click', (e) => {

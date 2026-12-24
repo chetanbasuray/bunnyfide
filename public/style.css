@@ -124,7 +124,7 @@ thead th:first-child { width: 176px; }
 .prose { max-width: 44rem; } .prose h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; letter-spacing: -.02em; padding-top: 40px; } .prose h2 { margin-top: 48px; } .prose p, .prose ul, .prose .steps { margin-top: 12px; } .prose ul { padding-left: 20px; } .prose li + li { margin-top: 8px; }
 .steps { list-style: none; padding: 0 !important; } .steps li { display: grid; grid-template-columns: 40px 1fr; gap: 16px; align-items: center; } .steps .pan { width: 40px; height: 40px; border-radius: 9px; }
 
-.foot { width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; display: flex; justify-content: space-between; gap: 16px 48px; font-size: 14px; line-height: 20px; color: var(--second); } .foot p:first-child { max-width: 36rem; } .foot p:last-child { display: flex; gap: 24px; flex: none; }
+.foot { width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px 32px 40px; display: flex; justify-content: space-between; gap: 16px 48px; font-size: 14px; line-height: 20px; color: var(--second); } .foot p:first-child { max-width: 36rem; } .foot p:last-child { display: flex; gap: 24px; flex: none; flex-wrap: wrap; row-gap: 12px; } .foot a { white-space: nowrap; }
 
 @media (max-width: 860px) {
   main, .top, .foot { padding-left: 16px; padding-right: 16px; }
