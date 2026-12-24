@@ -15,11 +15,12 @@ for (const [year, step, quote] of SAID) db.run('INSERT INTO captures VALUES(?,?,
 
 const app = createApp({ db, ai: {} }); await new Promise((r) => app.listen(0, r));
 const base = `http://localhost:${app.address().port}`, run = promisify(execFile);
+// The extra Chrome flag draws 3D without a graphics card, which GitHub's machines don't have.
 async function score(path, device) {
-  const { stdout } = await run('npx', ['--yes', 'lighthouse@13.9.1', base + path, '--quiet', '--output=json', `--only-categories=${Object.keys(LIMIT)}`, '--chrome-flags=--headless=new', ...(device === 'desktop' ? ['--preset=desktop'] : [])], { maxBuffer: 1e8, timeout: 120_000 });
+  const { stdout } = await run('npx', ['--yes', 'lighthouse@13.9.1', base + path, '--quiet', '--output=json', `--only-categories=${Object.keys(LIMIT)}`, '--chrome-flags=--headless=new --enable-unsafe-swiftshader', ...(device === 'desktop' ? ['--preset=desktop'] : [])], { maxBuffer: 1e8, timeout: 120_000 });
   const { categories, audits } = JSON.parse(stdout), got = Object.keys(LIMIT).map((k) => Math.round(categories[k].score * 100));
   const low = Object.keys(LIMIT).filter((k, i) => !(got[i] >= LIMIT[k]));
-  const why = low.flatMap((k) => categories[k].auditRefs.filter((r) => r.weight && audits[r.id].score < 0.9).map((r) => `${audits[r.id].title} ${audits[r.id].displayValue ?? ''}`.trim()));
+  const why = low.flatMap((k) => categories[k].auditRefs.filter((r) => r.weight && audits[r.id].score < 0.9).map((r) => `${audits[r.id].title} ${audits[r.id].displayValue ?? ''} ${(audits[r.id].details?.items ?? []).map((i) => i.description ?? '').join(' ').slice(0, 300)}`.trim()));
   return { got, low, why };
 }
 const lines = ['| Page | Speed | Accessibility | Best practices | Search |', '|---|---|---|---|---|']; let bad = 0;
