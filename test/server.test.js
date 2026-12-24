@@ -21,6 +21,10 @@ test('requests: real brands join the line once, nonsense does not, five a day', 
   assert.deepEqual(await s.post('/api/request', { name: 'Brand 6' }), [429, { error: 'enough_today' }]);
   assert.equal((await s.post('/api/request', { name: 'BRAND 0' }))[0], 200);
   assert.equal(s.db.line()[0].wanted, 1);
+  s.db.seed({ name: 'Big Group' }); s.db.seed({ name: 'Small', owner: 'Big Group' });
+  const line = async () => (await (await fetch(`${s.base}/api/line/small`)).json()).owner;
+  assert.equal(await line(), null, 'an owner without a result is not offered');
+  s.db.set('big-group', { published: 1 }); assert.deepEqual(await line(), { slug: 'big-group', name: 'Big Group' });
   s.down();
 });
 

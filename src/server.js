@@ -39,8 +39,8 @@ export function createApp({ db, ai, web = createWeb({}), reading = [], token = '
   const place = (slug) => {
     const b = db.brand(slug);
     if (!b) throw new Refuse(404, 'unknown');
-    const line = db.line().map((x) => x.slug);
-    return { slug, name: b.name, shown: Boolean(b.published), status: b.status, progress: b.progress, place: line.indexOf(slug) + 1 || null };
+    const line = db.line().map((x) => x.slug), o = b.owner && db.brand(b.owner);
+    return { slug, name: b.name, shown: Boolean(b.published), status: b.status, progress: b.progress, place: line.indexOf(slug) + 1 || null, owner: o?.published ? { slug: o.slug, name: o.name } : null };
   };
 
   const routes = {

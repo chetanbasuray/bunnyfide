@@ -290,6 +290,7 @@ async function waiting(slug) {
       shown = text; document.title = `${s.name}: being researched | Bunnyfide`;
       box.replaceChildren(el('h1', {}, s.status === 'researching' ? `Researching ${s.name}` : `We don’t have ${s.name} yet`),
         el('p', {}, s.status === 'researching' ? `Right now: ${s.progress ?? 'starting'}.` : `It is number ${s.place} in line. Brands that more people ask for go first.`),
+        s.owner ? el('p', {}, `${s.name} belongs to ${s.owner.name}. `, link(`/brand/${s.owner.slug}`, `See what ${s.owner.name} promised`), ' while you wait.') : '',
         el('p', { class: 'quiet' }, 'We read old copies of its website one by one, slowly, so the web archive is not overloaded. This page updates by itself, and the result stays at this address.'), link('/', 'See finished brands'));
       box.lastChild.className = 'btn second';
     }
