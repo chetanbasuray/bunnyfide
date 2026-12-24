@@ -1,22 +1,35 @@
-// Reads old pages from the Wayback Machine, one request at a time.
+// Reads old pages from Common Crawl, an open archive made for programs, one request at a time.
+// Its search service is often down, so this reads the published index files: a sorted list, searched by halving.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 
 const UA = 'fur-the-record/1.0 (open source; reads public policy pages)';
+const DATA = 'https://data.commoncrawl.org/', LIST = 'https://index.commoncrawl.org/collinfo.json';
+const CHUNK = 65_536, MANY = 12, END = '\uffff';
 export class ArchiveError extends Error {}
 
-export function createArchive({ fetch = globalThis.fetch, gap = 4000, waits = [10_000, 60_000, 180_000], cool = 600_000 } = {}) {
+// "www.brand.com/Animal" becomes "com,brand)/animal", the order the index is sorted in.
+export function surt(url) {
+  const [, host, path] = url.replace(/^https?:\/\//i, '').match(/^([^/?]*)(.*)$/);
+  let p = path.toLowerCase().replace(/\/$/, '') || '/';
+  try { p = decodeURIComponent(p); } catch { /* keep as it is */ }
+  return `${host.toLowerCase().replace(/:\d+$/, '').replace(/^www\d*\./, '').split('.').reverse().join(',')})${p}`;
+}
+
+export function createArchive({ fetch = globalThis.fetch, gap = 1000, waits = [10_000, 60_000, 180_000], cool = 600_000 } = {}) {
   let chain = Promise.resolve(), last = 0;
-  async function once(url) {
+  async function once(url, range) {
     for (let i = 0; ; i++) {
       await sleep(Math.max(0, last + gap - Date.now()));
       let problem, wait = waits[i];
       try {
-        const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(45_000) });
-        if (r.ok) { const t = await r.text(); last = Date.now(); return t; }
-        if (r.status === 404 || r.status === 403 || r.status === 451) { last = Date.now(); return null; }
+        const r = await fetch(url, { headers: { 'User-Agent': UA, ...(range && { Range: `bytes=${range[0]}-${range[1] - 1}` }) }, signal: AbortSignal.timeout(60_000) });
+        if (r.status === (range ? 206 : 200)) { const body = Buffer.from(await r.arrayBuffer()); last = Date.now(); return { body, size: Number(r.headers.get('content-range')?.split('/')[1]) }; }
+        await r.body?.cancel();
+        if (r.status === 404 || r.status === 416) { last = Date.now(); return null; }
         problem = `status ${r.status}`;
         // Told to slow down: stay away for a while, or the block only gets longer.
-        if (r.status === 429) wait = Math.max(cool, Number(r.headers.get('retry-after')) * 1000 || 0);
+        if (r.status === 429 || r.status === 403) wait = Math.max(cool, Number(r.headers.get('retry-after')) * 1000 || 0);
       } catch (e) { problem = e.name; }
       last = Date.now();
       if (i >= waits.length) throw new ArchiveError(`archive did not answer (${problem})`);
@@ -24,32 +37,81 @@ export function createArchive({ fetch = globalThis.fetch, gap = 4000, waits = [1
       await sleep(wait);
     }
   }
-  const get = (url) => (chain = chain.catch(() => {}).then(() => once(url)));
+  const get = (url, range) => (chain = chain.catch(() => {}).then(() => once(url, range)));
+
+  const sizes = new Map(), firsts = new Map(); // where the halving has been, shared by all brands
+  const keyOf = (line) => line.slice(0, line.indexOf(' '));
+  async function firstKey(file, n) {
+    const id = `${file}#${n}`;
+    if (!firsts.has(id)) {
+      const r = await get(DATA + file, [n * CHUNK, n * CHUNK + 8192]);
+      if (!r) return null;
+      sizes.set(file, r.size);
+      const lines = r.body.toString('latin1').split('\n');
+      firsts.set(id, keyOf(lines[n ? 1 : 0] ?? '') || END);
+    }
+    return firsts.get(id);
+  }
+  // Index blocks that may hold keys between lo and hi.
+  async function blocks(crawl, lo, hi) {
+    const file = `cc-index/collections/${crawl}/indexes/cluster.idx`;
+    if ((await firstKey(file, 0)) === null) return [];
+    let a = 0, b = Math.ceil(sizes.get(file) / CHUNK) - 1;
+    while (a < b) { const m = Math.ceil((a + b) / 2); if ((await firstKey(file, m)) <= lo) a = m; else b = m - 1; }
+    const r = await get(DATA + file, [a * CHUNK, Math.min((a + 2) * CHUNK, sizes.get(file))]);
+    const lines = (r?.body.toString('latin1') ?? '').split('\n').slice(a ? 1 : 0, -1);
+    return lines.filter((l, i) => keyOf(l) <= hi && (i + 1 >= lines.length || keyOf(lines[i + 1]) >= lo));
+  }
   return {
-    // Two captures a year at most: enough to see a change, light on the archive.
-    async captures(url) {
-      const q = new URLSearchParams({ url, output: 'json', fl: 'timestamp,original', filter: 'statuscode:200', collapse: 'timestamp:6', limit: '400' });
-      const rows = JSON.parse((await get(`https://web.archive.org/cdx/search/cdx?${q}`)) || '[]').slice(1);
-      return thin(rows.map(([ts, original]) => ({ ts, url: original })));
+    // Newest first.
+    async crawls() {
+      return JSON.parse((await get(LIST)).body).map(({ id }) => {
+        const [, y, w] = id.match(/^CC-MAIN-(\d{4})-(\d\d)$/) ?? [];
+        return { id, half: y ? y + (Number(w) > 26 ? 'b' : 'a') : null };
+      });
     },
-    // Addresses that start with this, one row each. Fast, unlike a search of the whole domain.
-    async under(prefix) {
-      const q = new URLSearchParams({ url: `${prefix}*`, output: 'json', fl: 'original', filter: 'statuscode:200', collapse: 'urlkey', limit: '15' });
-      q.append('filter', 'mimetype:text/html');
-      const rows = JSON.parse((await get(`https://web.archive.org/cdx/search/cdx?${q}`)) || '[]').slice(1);
-      return [...new Set(rows.map(([u]) => u.replace(/^https?:\/\//, '').replace(/:80\//, '/').replace(/[?#].*$/, '')))];
+    // Every saved address of a site in one crawl. For very large sites only addresses that start with one of the paths.
+    async rows(crawl, host, paths = []) {
+      const root = surt(`${host}/`);
+      let found = await blocks(crawl, root, root + END);
+      if (found.length > MANY) {
+        const some = new Set();
+        for (const p of paths) for (const l of (await blocks(crawl, root + p, root + p + END)).slice(0, 3)) some.add(l);
+        found = [...some];
+      }
+      const out = [];
+      for (const l of found) {
+        const [, file, offset, length] = l.split('\t');
+        const r = await get(`${DATA}cc-index/collections/${crawl}/indexes/${file}`, [Number(offset), Number(offset) + Number(length)]);
+        for (const row of r ? gunzipSync(r.body).toString().split('\n') : []) {
+          if (!row.startsWith(root)) continue;
+          const [key, ts] = row.split(' ', 2);
+          try {
+            const d = JSON.parse(row.slice(key.length + ts.length + 2));
+            out.push({ key, ts, url: d.url, status: d.status, mime: d['mime-detected'] ?? d.mime, languages: d.languages, file: d.filename, offset: Number(d.offset), length: Number(d.length) });
+          } catch { /* a damaged row */ }
+        }
+      }
+      return out;
     },
-    page: (ts, url) => get(`https://web.archive.org/web/${ts}id_/${url}`),
+    async page(c) {
+      const r = await get(DATA + c.file, [c.offset, c.offset + c.length]);
+      try { return r && unpack(r.body); } catch { return null; } // one damaged page must not stop a brand
+    },
   };
 }
 
-export function thin(rows) {
-  const half = new Map();
-  for (const r of rows) {
-    const k = r.ts.slice(0, 4) + (Number(r.ts.slice(4, 6)) > 6 ? 'b' : 'a');
-    if (!half.has(k)) half.set(k, r);
-  }
-  return [...half.values()];
+// A stored page: gzip around an archive header, the site's own header, and the page.
+export function unpack(gz) {
+  const b = gunzipSync(gz, { maxOutputLength: 2e7 });
+  const start = b.subarray(0, 5).toString() === 'WARC/' ? b.indexOf('\r\n\r\n') + 4 : b.indexOf('\n') + 1; // crawls before 2013 have one line
+  let end = b.indexOf('\r\n\r\n', start), skip = 4;
+  if (end < 0) { end = b.indexOf('\n\n', start); skip = 2; }
+  if (end < 0) return '';
+  const body = b.subarray(end + skip);
+  const named = (b.subarray(start, end).toString('latin1') + body.subarray(0, 2048).toString('latin1')).match(/charset=["']?([\w-]+)/i)?.[1];
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(body); } catch { /* an older encoding */ }
+  try { return new TextDecoder(/^utf-?8$/i.test(named ?? '') ? 'windows-1252' : named ?? 'windows-1252').decode(body); } catch { return body.toString('latin1'); }
 }
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', eacute: 'é', Eacute: 'É', reg: '®', trade: '™', hellip: '…', copy: '©' };
@@ -81,19 +143,3 @@ export function passages(text, reach = 450, max = 6000) {
 
 const flat = (s) => s.normalize('NFKC').toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 export const onPage = (quote, text) => { const q = flat(quote ?? ''); return q.length >= 12 && flat(text).includes(q); };
-
-// Links on an old home page that look like an animal-testing policy.
-export function policyLinks(html, base) {
-  const out = new Map();
-  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^>]*>([\s\S]*?)<\/a>/gi)) {
-    const label = textOf(m[2]), href = decode(m[1]);
-    const hit = /animal|cruelty/i.test(href) || (/animal|cruelty/i.test(label) && label.length < 80);
-    if (!hit || SKIP.test(href)) continue;
-    try {
-      const u = new URL(href.replace(/^https?:\/\/web\.archive\.org\/web\/\d+\w*\//, ''), base);
-      if (/^https?:$/.test(u.protocol) && site(u.hostname) === site(new URL(base).hostname)) out.set(u.host.replace(/:80$/, '') + u.pathname + u.search, true);
-    } catch { /* broken link on the page */ }
-  }
-  return [...out.keys()];
-}
-const site = (h) => h.split('.').slice(-2).join('.');

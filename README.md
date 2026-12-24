@@ -10,7 +10,7 @@ Built for the Nebius AI Builder Hackathon.
 
 ## How a page becomes a colour
 
-1. The Wayback Machine gives dated copies of the brand's policy page, at most two per year.
+1. Common Crawl, an open web archive, gives dated copies of the brand's policy page. We use one per half year. Its index files are read directly, one request at a time.
 2. Nemotron 3.5 Lightning decides whether the page is about the policy. It answers with a probability, and anything between 20% and 80% counts as unsure.
 3. Nemotron 3.5 Super VL reports what the policy says and copies the exact words.
 4. Code checks that those words are on the page.
@@ -49,7 +49,7 @@ node --env-file=.env src/worker.js   # the researcher, in one terminal
 node --env-file=.env src/server.js   # the website, in another
 ```
 
-Open http://localhost:8080. The first brand takes several minutes because the web archive is slow and we ask it for one page at a time.
+Open http://localhost:8080. The first brand takes about half an hour, because more than 130 crawls are searched one request at a time.
 
 `npm test` runs the tests. They need no key and no network.
 

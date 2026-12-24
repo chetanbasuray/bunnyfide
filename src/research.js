@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { passages, textOf, onPage, policyLinks, SKIP, ArchiveError } from './archive.js';
+import { passages, textOf, onPage, surt, SKIP } from './archive.js';
 import { stepOf } from './rules.js';
 import { verdict } from './ai.js';
 import { findEvidence } from './evidence.js';
@@ -55,63 +55,61 @@ export async function readPolicy(ai, text) {
   return { status: doubts.length ? 'review' : 'ok', facts: { ...f, doubts }, step: stepOf(f) };
 }
 
-const rank = (u) => (/animal-?test|animaltest/i.test(u) ? 3 : /cruelty|animal/i.test(u) ? 2 : /faq|commit|value/i.test(u) ? 1 : 0);
+const rank = (u) => (/animal-?test|animaltest/i.test(u) ? 3 : /cruelty|animal/i.test(u) ? 2 : 1);
+// Where a policy may stand when it has no page of its own.
+const MAYBE = /faq|about|values|commit|ethic|philosoph|conscious|sustainab|responsib/;
+const abroad = (u) => (/\/(en|us|uk|gb)([-_/]|$)/i.test(u) ? 0 : /\.[a-z]+\/[a-z]{2}([-_][a-z]{2})?\//i.test(u) ? 2 : 1);
+const PLACES = ['animal', 'cruelty', 'pages/animal', 'pages/cruelty', 'about/animal', 'about-us/animal', 'blogs/news/cruelty', 'en/animal', 'en/cruelty'];
+const PER_CRAWL = 3;
 
-const PLACES = ['animal', 'cruelty', 'pages/animal', 'pages/cruelty', 'about/animal'];
-
-export async function findPages({ brand, archive, db, log }) {
-  const known = JSON.parse(brand.pages);
-  if (brand.found) return known;
-  const found = new Set();
-  const domains = JSON.parse(brand.domains);
-  let complete = true;
-  for (const d of domains) for (const p of PLACES) {
-    try { for (const u of await archive.under(`${d}/${p}`)) if (!SKIP.test(u)) found.add(u); } catch (e) {
-      if (!known.length || !(e instanceof ArchiveError)) throw e;
-      complete = false; break; // the listed pages will do for now, search again at the next check
-    }
+// Saved pages of a site that look like an animal-testing policy, best address first.
+export function policyRows(rows, known) {
+  const best = new Map();
+  for (const r of rows) {
+    if (r.status !== '200' || !/html/.test(r.mime) || (r.languages && !r.languages.startsWith('eng'))) continue;
+    const key = surt(r.url), path = key.slice(key.indexOf(')'));
+    const listed = known.includes(key);
+    if (!listed && (!(/animal|cruelty/.test(path) || MAYBE.test(path)) || SKIP.test(path))) continue;
+    best.set(key, { ...r, rank: listed ? 4 : rank(path) });
   }
-  // Nothing at the usual addresses: follow the links on old home pages.
-  if (!known.length && !found.size) for (const domain of domains) {
-    const homes = (await archive.captures(`${domain}/`)).filter((h) => h.ts >= '2008');
-    const every = Math.max(1, Math.ceil(homes.length / 6));
-    for (const h of homes.filter((_, i) => i % every === 0)) {
-      log(`looking for its policy page in ${h.ts.slice(0, 4)}`);
-      const html = await archive.page(h.ts, h.url);
-      if (html) for (const l of policyLinks(html, h.url)) found.add(l);
-    }
-  }
-  const pages = [...new Set([...known, ...[...found].sort((a, b) => rank(b) - rank(a))])].slice(0, 8);
-  db.set(brand.slug, { pages: JSON.stringify(pages), found: complete ? 1 : 0 });
-  return pages;
+  const all = [...best.values()], sure = all.filter((r) => r.rank > 1);
+  return (sure.length ? sure : all).sort((a, b) => b.rank - a.rank || abroad(a.url) - abroad(b.url) || a.url.length - b.url.length).slice(0, PER_CRAWL);
 }
+
+const halfOf = (ts) => ts.slice(0, 4) + (Number(ts.slice(4, 6)) > 6 ? 'b' : 'a');
 
 export async function researchBrand({ brand, db, ai, archive, web, log = () => {} }) {
   const { slug } = brand;
   const say = (t) => { db.set(slug, { status: 'researching', progress: t }); log(`${slug}: ${t}`); };
-  say('looking for its policy pages');
-  if (!JSON.parse(brand.domains).length && !JSON.parse(brand.pages).length && !brand.found) {
-    const domain = await findDomain({ brand, ai, archive });
-    if (domain) { db.set(slug, { domains: JSON.stringify([domain]) }); brand = db.brand(slug); }
+  say('looking for its website');
+  const crawls = await archive.crawls();
+  const pages = JSON.parse(brand.pages), known = pages.map(surt);
+  let domains = JSON.parse(brand.domains);
+  if (!domains.length && !pages.length) {
+    const d = await findDomain({ brand, ai, archive, crawls });
+    if (d) { domains = [d]; db.set(slug, { domains: JSON.stringify(domains) }); }
   }
-  const pages = await findPages({ brand, archive, db, log: say });
-  const covered = new Set();
-  for (const url of pages) {
-    for (const c of await archive.captures(url)) {
-      // One page speaks for a half year, so two pages with different wording do not look like a change.
-      const half = c.ts.slice(0, 4) + (Number(c.ts.slice(4, 6)) > 6 ? 'b' : 'a');
-      if (covered.has(half)) continue;
-      const seen = db.get('SELECT status FROM captures WHERE slug=? AND url=? AND ts=?', slug, c.url, c.ts);
-      if (seen) { if (seen.status === 'ok') covered.add(half); continue; }
+  const bare = (u) => u.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '').toLowerCase();
+  const hosts = [...new Set([...domains, ...pages].map(bare))];
+  const places = [...PLACES, ...known.map((k) => k.slice(k.indexOf(')') + 2))];
+  // One page speaks for a half year, so two pages with different wording do not look like a change.
+  const covered = new Set(db.all("SELECT ts FROM captures WHERE slug=? AND status='ok'", slug).map((c) => halfOf(c.ts)));
+  for (const { id, half } of crawls) for (const host of hosts) {
+    if (covered.has(half) || db.get('SELECT 1 FROM scans WHERE slug=? AND crawl=? AND host=?', slug, id, host)) continue;
+    say(`looking at ${host} in ${id.replace('CC-MAIN-', '')}`);
+    for (const c of policyRows(await archive.rows(id, host, places), known)) {
+      if (covered.has(halfOf(c.ts))) continue;
+      if (db.get('SELECT 1 FROM captures WHERE slug=? AND url=? AND ts=?', slug, c.url, c.ts)) continue;
       say(`reading ${c.ts.slice(0, 4)}`);
-      const html = await archive.page(c.ts, c.url);
+      const html = await archive.page(c);
       const text = html ? passages(textOf(html)) : '';
       const hash = createHash('sha1').update(text).digest('hex');
       const same = text && db.get('SELECT * FROM captures WHERE slug=? AND passages=? LIMIT 1', slug, `${hash}\n${text}`);
       const r = !text ? { status: 'skip' } : same ? { status: same.status, facts: JSON.parse(same.facts), step: same.step } : await readPolicy(ai, text);
-      db.run('INSERT OR REPLACE INTO captures VALUES(?,?,?,?,?,?,?)', slug, c.url, c.ts, `${hash}\n${text}`, r.step ?? null, JSON.stringify(r.facts ?? null), r.status);
-      if (r.status === 'ok') covered.add(half);
+      db.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?)', slug, c.url, c.ts, `${hash}\n${text}`, r.step ?? null, JSON.stringify(r.facts ?? null), r.status, `${c.file} ${c.offset} ${c.length}`);
+      if (r.status === 'ok') covered.add(halfOf(c.ts));
     }
+    db.run('INSERT INTO scans VALUES(?,?,?)', slug, id, host);
   }
   say('looking for journalism and research');
   await findEvidence({ brand, db, ai, web });
@@ -120,14 +118,17 @@ export async function researchBrand({ brand, db, ai, archive, web, log = () => {
   return ok;
 }
 
-// For a brand a visitor asked for: the model suggests its website, and the archived home page must carry the name.
-async function findDomain({ brand, ai, archive }) {
+// For a brand a visitor asked for: the model suggests its website, and the saved home page must carry the name.
+async function findDomain({ brand, ai, archive, crawls }) {
   const r = await ai.json('research', 'You know the official websites of cosmetics brands. Give only the domain, like "brand.com", or "" if you are not sure.', `Brand: ${JSON.stringify(brand.name)}`,
     { type: 'object', additionalProperties: false, required: ['domain'], properties: { domain: S } }, { max_tokens: 40 });
   const d = r.domain.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) return null;
-  const last = (await archive.captures(`${d}/`)).at(-1);
-  const html = last && (await archive.page(last.ts, last.url));
   const squash = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
-  return html && squash(textOf(html) + (html.match(/<title>.*?<\/title>/is)?.[0] ?? '')).includes(squash(brand.name)) ? d : null;
+  for (const { id } of crawls.slice(0, 3)) {
+    const home = (await archive.rows(id, d)).find((x) => x.key === surt(`${d}/`) && x.status === '200');
+    const html = home && (await archive.page(home));
+    if (html) return squash(textOf(html) + (html.match(/<title>.*?<\/title>/is)?.[0] ?? '')).includes(squash(brand.name)) ? d : null;
+  }
+  return null;
 }

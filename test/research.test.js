@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
-import { researchBrand, readPolicy } from '../src/research.js';
+import { researchBrand, readPolicy, policyRows } from '../src/research.js';
 import { ArchiveError } from '../src/archive.js';
 import { brandView } from '../src/view.js';
 
@@ -25,17 +25,20 @@ test('an unsure decision goes to review, an invented certifier is dropped', asyn
 
 test('work resumes after the archive fails, without reading a page twice', async () => {
   const db = openDb(':memory:'); db.seed({ name: 'Acme', pages: ['acme.com/animal'] });
-  let fail = true; const read = [];
+  let fail = true; const read = [], scanned = [];
   const archive = {
-    under: async () => [], captures: async (url) => ['20120101', '20130101', '20140101'].map((ts) => ({ ts, url })),
-    page: async (ts) => { if (ts === '20130101' && fail) throw new ArchiveError('down'); read.push(ts); return `<p>${TEXT} Saved in ${ts}</p>`; },
+    crawls: async () => ['2012', '2013', '2014'].map((y) => ({ id: `CC-MAIN-${y}-10`, half: `${y}a` })),
+    rows: async (id) => { scanned.push(id); return [{ key: 'com,acme)/animal', url: 'http://acme.com/animal', ts: `${id.slice(8, 12)}0301000000`, status: '200', mime: 'text/html', file: 'f', offset: 1, length: 2 }]; },
+    page: async ({ ts }) => { if (ts.startsWith('2013') && fail) throw new ArchiveError('down'); read.push(ts.slice(0, 4)); return `<p>${TEXT} Saved in ${ts}</p>`; },
   };
   const go = () => researchBrand({ brand: db.brand('acme'), db, ai: fake(facts()), archive, web: { on: false } });
   await assert.rejects(go(), ArchiveError);
   assert.equal(brandView(db, 'acme'), null, 'half a history stays hidden');
   fail = false;
   assert.equal(await go(), 3);
-  assert.deepEqual(read, ['20120101', '20130101', '20140101']);
+  assert.deepEqual(read, ['2012', '2013', '2014']);
+  assert.deepEqual(scanned.map((x) => x.slice(8, 12)), ['2012', '2013', '2013', '2014'], 'finished crawls are not searched again');
+  assert.equal(db.get('SELECT warc FROM captures').warc, 'f 1 2');
   assert.deepEqual([brandView(db, 'acme').light, brandView(db, 'acme').last.step], ['grey', 3]);
   assert.equal(db.brand('acme').status, 'done');
 });
@@ -51,4 +54,16 @@ test('doubt that cannot change the colour does not hide a page', async () => {
 test('a brand is never shown as worse than its page', async () => {
   const f = facts({ stance: 'wants_to_end', stance_quote: 'We never test our products' });
   assert.equal((await readPolicy(fake(f), TEXT)).status, 'review');
+});
+
+test('picks English policy pages, the best address first', () => {
+  const row = (url, o) => ({ url, status: '200', mime: 'text/html', ...o });
+  const got = policyRows([row('https://b.com/'), row('https://b.com/cruelty-free'), row('https://b.com/animal-testing'), row('https://b.com/fr/animal-testing', { languages: 'fra' }), row('https://b.com/products/animal-print'), row('https://b.com/animal-x', { status: '301' }), row('https://b.com/faq/')], ['com,b)/faq']);
+  assert.deepEqual(got.map((r) => r.url), ['https://b.com/faq/', 'https://b.com/animal-testing', 'https://b.com/cruelty-free']);
+});
+
+test('falls back to other pages, and prefers an English site', () => {
+  const row = (url) => ({ url, status: '200', mime: 'text/html', languages: 'eng' });
+  assert.deepEqual(policyRows([row('https://b.com/our-values'), row('https://b.com/shop')], []).map((r) => r.url), ['https://b.com/our-values']);
+  assert.equal(policyRows([row('https://b.com/pl/pl/a/animal-testing'), row('https://b.com/uk/en/a/animal-testing-policy')], [])[0].url, 'https://b.com/uk/en/a/animal-testing-policy');
 });

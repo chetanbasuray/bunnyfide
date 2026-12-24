@@ -10,6 +10,7 @@ services:
     cpus: 0.5
     volumes: [store:/app/store]
   researcher:
+    build: .
     image: fur-the-record
     command: node src/worker.js
     env_file: .env
@@ -17,7 +18,6 @@ services:
     mem_limit: 192m
     cpus: 0.5
     volumes: [store:/app/store]
-    depends_on: [api]
   tunnel:
     image: cloudflare/cloudflared:2026.10.7
     command: tunnel --no-autoupdate run

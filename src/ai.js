@@ -3,7 +3,7 @@ const URL_ = 'https://api.tokenfactory.nebius.com/v1/chat/completions';
 export const THINKER = 'nvidia/Nemotron-3.5-Super-VL';
 export const DECIDER = 'nvidia/Nemotron-3_5-Lightning';
 const PRICE = { [THINKER]: [0.3, 0.9], [DECIDER]: [0.06, 0.24] }; // $ per million tokens, in and out
-export const LIMITS = { research: 0.15, visitors: 0.1, total: 24 };
+export const LIMITS = { research: 0.50, visitors: 0.1, total: 24 };
 
 export class BudgetError extends Error {}
 

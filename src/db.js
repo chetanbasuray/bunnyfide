@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]', found INTEGER NOT NULL DEFAULT 0, aliases TEXT NOT NULL DEFAULT '[]',
+CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]', aliases TEXT NOT NULL DEFAULT '[]',
   owner TEXT, owner_url TEXT, seed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', progress TEXT, tries INTEGER NOT NULL DEFAULT 0,
   retry_at INTEGER NOT NULL DEFAULT 0, researched_at INTEGER, published INTEGER, updated_at INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS captures(slug TEXT, url TEXT, ts TEXT, passages TEXT, step INTEGER, facts TEXT, status TEXT, PRIMARY KEY(slug, url, ts));
+CREATE TABLE IF NOT EXISTS captures(slug TEXT, url TEXT, ts TEXT, passages TEXT, step INTEGER, facts TEXT, status TEXT, warc TEXT, PRIMARY KEY(slug, url, ts));
+CREATE TABLE IF NOT EXISTS scans(slug TEXT, crawl TEXT, host TEXT, PRIMARY KEY(slug, crawl, host));
 CREATE TABLE IF NOT EXISTS sources(slug TEXT, kind TEXT, title TEXT, url TEXT, publisher TEXT, excerpt TEXT, PRIMARY KEY(slug, url));
 CREATE TABLE IF NOT EXISTS requests(slug TEXT, day TEXT, visitor TEXT, PRIMARY KEY(slug, day, visitor));
 CREATE TABLE IF NOT EXISTS spend(day TEXT, pool TEXT, usd REAL NOT NULL, PRIMARY KEY(day, pool));
@@ -42,7 +43,7 @@ export function openDb(path) {
     },
     seed(b) {
       run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,aliases,seed) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
-        name=excluded.name, domains=excluded.domains, pages=CASE found WHEN 1 THEN pages ELSE excluded.pages END, owner=excluded.owner, owner_url=excluded.owner_url, aliases=excluded.aliases, seed=1`,
+        name=excluded.name, domains=excluded.domains, pages=excluded.pages, owner=excluded.owner, owner_url=excluded.owner_url, aliases=excluded.aliases, seed=1`,
       slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null, JSON.stringify((b.aliases ?? []).map(slugify)));
     },
     // A daily changing hash, so an address can never be read back or followed to the next day.
