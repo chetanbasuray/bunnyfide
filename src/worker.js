@@ -6,11 +6,13 @@ import { createAI, BudgetError } from './ai.js';
 import { createArchive } from './archive.js';
 import { createWeb } from './evidence.js';
 import { researchBrand } from './research.js';
+import { createLibrary, findPapers } from './papers.js';
+import { readToday } from './today.js';
 
 const file = process.env.DB ?? 'data/record.db';
 const db = openDb(file);
 const ai = createAI({ key: process.env.NEBIUS_API_KEY, db });
-const archive = createArchive(), web = createWeb({ key: process.env.TAVILY_API_KEY });
+const library = createLibrary(), archive = createArchive(), web = createWeb({ key: process.env.TAVILY_API_KEY });
 for (const b of JSON.parse(readFileSync(new URL('../data/brands.json', import.meta.url)))) db.seed(b);
 const log = (t) => console.log(new Date().toISOString(), t);
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => process.exit(0)); // finished pages are already stored
@@ -20,6 +22,20 @@ let saved;
 for (;;) {
   // One copy a day, kept for a week.
   if (saved !== today()) { saved = today(); db.backup(`${file}.${new Date().getDay()}.bak`); }
+  const due = db.due();
+  if (due) {
+    try {
+      log(`${due.slug}: papers and today's page`);
+      await findPapers({ brand: due, db, ai, library, log });
+      if (due.published) await readToday({ brand: due, db, ai });
+      db.set(due.slug, { checked_at: Date.now(), ...(due.published && { published: Date.now() }) });
+    } catch (e) {
+      log(`${due.slug}: ${e.message}`);
+      if (!(e instanceof BudgetError)) db.set(due.slug, { checked_at: Date.now() - 29 * 864e5 }); // tomorrow again
+      else { if (once) break; await sleep(10 * 60_000); }
+    }
+    continue;
+  }
   const brand = db.next();
   if (!brand) { if (once) break; await sleep(15_000); continue; }
   try {

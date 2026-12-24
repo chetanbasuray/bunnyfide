@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, dom
 CREATE TABLE IF NOT EXISTS captures(slug TEXT, url TEXT, ts TEXT, passages TEXT, step INTEGER, facts TEXT, status TEXT, warc TEXT, PRIMARY KEY(slug, url, ts));
 CREATE TABLE IF NOT EXISTS scans(slug TEXT, crawl TEXT, host TEXT, PRIMARY KEY(slug, crawl, host));
 CREATE TABLE IF NOT EXISTS sources(slug TEXT, kind TEXT, title TEXT, url TEXT, publisher TEXT, excerpt TEXT, PRIMARY KEY(slug, url));
+CREATE TABLE IF NOT EXISTS papers(slug TEXT, kind TEXT, id TEXT, status TEXT, year INTEGER, title TEXT, journal TEXT, url TEXT, animal TEXT, purpose TEXT, quote TEXT, PRIMARY KEY(slug, kind, id));
 CREATE TABLE IF NOT EXISTS requests(slug TEXT, day TEXT, visitor TEXT, PRIMARY KEY(slug, day, visitor));
 CREATE TABLE IF NOT EXISTS spend(day TEXT, pool TEXT, usd REAL NOT NULL, PRIMARY KEY(day, pool));
 `;
@@ -27,6 +28,9 @@ export function openDb(path) {
   const get = (q, ...a) => db.prepare(q).get(...a);
   const all = (q, ...a) => db.prepare(q).all(...a);
   const run = (q, ...a) => db.prepare(q).run(...a);
+
+  // Columns added after the first version.
+  for (const c of ["labs TEXT NOT NULL DEFAULT '[]'", 'checked_at INTEGER NOT NULL DEFAULT 0']) if (!all("SELECT 1 FROM pragma_table_info('brands') WHERE name=?", c.split(' ')[0]).length) db.exec(`ALTER TABLE brands ADD COLUMN ${c}`);
 
   // Visitors' requests first (most wanted first), then the starting list, then the oldest check.
   const LINE = `SELECT b.*, (SELECT count(*) FROM requests r WHERE r.slug=b.slug) AS wanted FROM brands b
@@ -52,10 +56,12 @@ export function openDb(path) {
       return all(LINE).find((b) => b.retry_at <= now)
         ?? get("SELECT * FROM brands WHERE status IN ('done','none','failed') AND researched_at < ? AND retry_at <= ? ORDER BY researched_at LIMIT 1", now - staleMs, now);
     },
+    // Papers and today's page: once a month, for companies with a laboratory and for every finished brand.
+    due: (now = Date.now()) => get("SELECT * FROM brands WHERE (labs<>'[]' OR published IS NOT NULL) AND checked_at < ? ORDER BY published IS NULL, checked_at, rowid LIMIT 1", now - 30 * 864e5),
     seed(b) {
-      run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,aliases,seed) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
-        name=excluded.name, domains=excluded.domains, pages=excluded.pages, owner=excluded.owner, owner_url=excluded.owner_url, aliases=excluded.aliases, seed=1`,
-      slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null, JSON.stringify((b.aliases ?? []).map(slugify)));
+      run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,aliases,labs,seed) VALUES(?,?,?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
+        name=excluded.name, domains=excluded.domains, pages=excluded.pages, owner=excluded.owner, owner_url=excluded.owner_url, aliases=excluded.aliases, labs=excluded.labs, seed=1`,
+      slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null, JSON.stringify((b.aliases ?? []).map(slugify)), JSON.stringify(b.labs ?? []));
     },
     // A daily changing hash, so an address can never be read back or followed to the next day.
     visitor: (ip, salt, now) => createHash('sha256').update(`${salt}|${today(now)}|${ip}`).digest('hex').slice(0, 16),

@@ -36,7 +36,9 @@ export function settle(versions) {
 }
 
 // versions: [{ts, step}] with checked steps only, mentions already set aside.
-export function history(versions, now = new Date()) {
+// A year without a full policy can still be likely: the copies before and after say the same, or a short line that year still says it.
+// Such a year gets "like", drawn softer. It is never the light of today.
+export function history(versions, now = new Date(), mentions = []) {
   const v = [...versions].sort((a, b) => a.ts.localeCompare(b.ts));
   if (!v.length) return { light: 'grey', step: null, direction: null, years: [], changes: [] };
   const last = v.at(-1), thisYear = now.getUTCFullYear();
@@ -50,6 +52,12 @@ export function history(versions, now = new Date()) {
     const of = v.filter((x) => yearOf(x.ts) === y);
     years.push({ year: y, step: of.length ? of.at(-1).step : null });
   }
+  years.forEach((y, i) => {
+    if (y.step != null) return;
+    const a = years.slice(0, i).findLast((x) => x.step != null).step, b = years.slice(i).find((x) => x.step != null)?.step;
+    if (a === b) Object.assign(y, { like: a, why: 'between' });
+    else if (b == null && mentions.some((m) => yearOf(m.ts) === y.year)) Object.assign(y, { like: a, why: 'mention' });
+  });
   const changes = v.slice(1).flatMap((x, i) => (x.step === v[i].step ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step }]));
   return { light: stale ? 'grey' : STEPS[last.step].light, step: stale ? null : last.step, direction: stale ? null : stuck ? 'stuck' : direction, years, changes, last: { ts: last.ts, step: last.step } };
 }

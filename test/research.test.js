@@ -75,3 +75,10 @@ test('half promises, other languages and news about one brand do not count for t
   assert.deepEqual(policyRows([{ url: 'https://b.com/hr-hr/animal-testing', status: '200', mime: 'text/html' }], []), []);
   assert.equal(aboutOther({ status: 'ok', step: 5, facts: { stance_quote: 'Garnier does not test', certifier_quote: '' } }, ['Garnier']).status, 'review');
 });
+
+test('an approval with a supplier rule covers suppliers, a bare mention of suppliers does not', async () => {
+  const cert = "We're approved by Cruelty Free International", text = `${TEXT} ${cert}. We monitor our suppliers to ensure our products meet its criteria.`;
+  const ai = (f) => ({ json: async () => facts({ covers_others: true, others_quote: 'We monitor our suppliers to ensure our products meet its criteria', ...f }), decide: async (_, q) => (q.includes('suppliers') ? 0.5 : 0.99) });
+  assert.deepEqual((({ status, step }) => [status, step])(await readPolicy(ai({ certifier: 'Cruelty Free International', certifier_quote: cert }), text)), ['ok', 5]);
+  assert.equal((await readPolicy(ai({}), text)).status, 'review');
+});

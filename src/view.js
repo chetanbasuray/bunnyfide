@@ -1,14 +1,13 @@
 import { history, settle, STEPS } from './rules.js';
 import { surt } from './archive.js';
 
-const link = (ts, url) => `https://web.archive.org/web/${ts}/${/^https?:/.test(url) ? url : 'https://' + url}`;
+const link = (ts, url, warc) => (warc === 'live' ? url : `https://web.archive.org/web/${ts}/${/^https?:/.test(url) ? url : 'https://' + url}`);
 
-const versions = (db, slug) => settle(read(db, slug)).kept;
 function read(db, slug) {
   return db.all("SELECT * FROM captures WHERE slug=? AND status='ok' ORDER BY ts", slug).map((c) => {
     const f = JSON.parse(c.facts);
     const quotes = [f.stance_quote, f.legal_exception && f.legal_quote, f.covers_others && f.others_quote, f.certifier && f.certifier_quote].filter(Boolean);
-    return { ts: c.ts, step: c.step, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url), certifier: f.certifier || null, quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
+    return { ts: c.ts, step: c.step, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url, c.warc), live: c.warc === 'live', certifier: f.certifier || null, quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
   });
 }
 
@@ -16,14 +15,15 @@ function read(db, slug) {
 const SHOWN = 'published IS NOT NULL';
 
 function card(db, b) {
-  const { light, step, direction, years, last } = b.published ? history(versions(db, b.slug)) : { light: 'grey', step: null, direction: null, years: [] };
+  const s = b.published && settle(read(db, b.slug));
+  const { light, step, direction, years, last } = s ? history(s.kept, undefined, s.mentions) : { light: 'grey', step: null, direction: null, years: [] };
   return { slug: b.slug, name: b.name, aliases: JSON.parse(b.aliases), light, step, direction, years, last };
 }
 
 export function brandView(db, slug) {
   const b = db.get(`SELECT * FROM brands WHERE slug=? AND ${SHOWN}`, slug);
   if (!b) return null;
-  const family = (q, ...a) => db.all(q, ...a).map((x) => { const { light, step, name, slug: s } = card(db, x); return { slug: s, name, light, step }; });
+  const family = (q, ...a) => db.all(q, ...a).map((x) => { const { light, step, name, slug: id } = card(db, x); return { slug: id, name, light, step }; });
   const { kept: v, mentions } = settle(read(db, slug));
   return {
     ...card(db, b), changes: history(v).changes, versions: v, mentions, checked: b.published,
@@ -31,7 +31,20 @@ export function brandView(db, slug) {
     sisters: b.owner ? family('SELECT * FROM brands WHERE owner=? AND slug<>? ORDER BY name', b.owner, slug) : [],
     owns: family('SELECT * FROM brands WHERE owner=? ORDER BY name', slug),
     unsure: db.get("SELECT count(*) n FROM captures WHERE slug=? AND status='review'", slug).n,
+    science: science(db, b),
     sources: db.all('SELECT kind,title,url,publisher,excerpt FROM sources WHERE slug=?', slug),
+  };
+}
+
+// A brand inherits the papers of its owner's laboratory, and the page says whose they are.
+function science(db, b) {
+  const lab = b.labs !== '[]' ? b : b.owner && db.get("SELECT * FROM brands WHERE slug=? AND labs<>'[]'", b.owner);
+  const q = (slug, kind) => db.all("SELECT year,title,journal,url,animal,purpose,quote FROM papers WHERE slug=? AND kind=? AND status='ok' ORDER BY year DESC, title", slug, kind);
+  const own = lab && lab.checked_at ? q(lab.slug, 'own') : null, count = (k) => own.filter((p) => p.purpose === k).length;
+  const others = [...q(b.slug, 'others'), ...(lab && lab !== b ? q(lab.slug, 'others') : [])];
+  return {
+    lab: own && { slug: lab.slug, name: lab.name, total: own.length, from: own.at(-1)?.year, to: own[0]?.year, purposes: Object.fromEntries(['cosmetics', 'medicine', 'food', 'other'].map((k) => [k, count(k)]).filter(([, n]) => n)), papers: own.slice(0, 60) },
+    others: others.filter((p, i) => others.findIndex((x) => x.url === p.url) === i),
   };
 }
 

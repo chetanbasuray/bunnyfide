@@ -45,8 +45,7 @@ function furRecord() {
       float y = h * .62;
       vec2 light = vec2(cos(spin), sin(spin));
       if (h < .001) {
-        // Bare vinyl shows where no page was found.
-        float groove = .5 + .5 * sin(r * 260.), shine = pow(abs(dot(normalize(p), light)), 18.) + pow(abs(dot(normalize(p), vec2(-light.y, light.x))), 40.) * .5;
+                float groove = .5 + .5 * sin(r * 260.), shine = pow(abs(dot(normalize(p), light)), 18.) + pow(abs(dot(normalize(p), vec2(-light.y, light.x))), 40.) * .5;
         vec3 c = mix(vec3(.030, .024, .028) + shine * (.16 + .1 * groove), k.rgb * .22, smoothstep(.02, .12, k.a));
         gl_FragColor = vec4(c, 1.);
       } else {
@@ -154,7 +153,7 @@ function create() {
     u.push.value.forEach((v) => { const k = Math.exp(-dt * 1.5); v.z *= k; v.w *= k; if (Math.abs(v.z) + Math.abs(v.w) > 0.01) moving = true; });
 
     // The rabbit: cheerful on green, slow and flat-eared on red.
-    const step = years[now]?.step, target = step == null ? 0.45 : step / 5; mood += (target - mood) * quick;
+    const step = years[now]?.step ?? years[now]?.like, target = step == null ? 0.45 : step / 5; mood += (target - mood) * quick;
     hop = calm.matches ? 1 : Math.min(1, hop + dt * 1.9);
     const e = hop * hop * (3 - 2 * hop), r = ringR(from) + (ringR(now) - ringR(from)) * e, x = Math.cos(angle) * r, z = Math.sin(angle) * r;
     const run = Math.min(1, Math.abs(speed) / 0.5); stride += dt * (5 + mood * 4) * run;
@@ -205,7 +204,9 @@ function create() {
     mount(box) { sizes.disconnect(); views.disconnect(); api.onpick = null; on = true; box.prepend(canvas); sizes.observe(box); views.observe(box); fit(); },
     play(name, list) {
       years = list.slice(-MAX); fur.u.count.value = Math.max(1, years.length);
-      want = Array.from({ length: MAX }, (_, i) => { const s = years[i]?.step; return s == null ? new Vector4(0.02, 0.016, 0.02, 0) : new Vector4(HUES[s].r, HUES[s].g, HUES[s].b, FLUFF[s]); });
+      want = Array.from({ length: MAX }, (_, i) => { const { step, like } = years[i] ?? {}, c = HUES[step ?? like];
+        // Likely years are paler and shorter. A year we know nothing about is thin grey felt.
+        return !years[i] ? new Vector4() : !c ? new Vector4(0.085, 0.075, 0.08, 0.07) : step != null ? new Vector4(c.r, c.g, c.b, FLUFF[step]) : new Vector4(...['r', 'g', 'b'].map((k) => c[k] * 0.5 + 0.17), FLUFF[like] * 0.6); });
       now = from = Math.max(0, years.length - 1); text.write(name); document.fonts.ready.then(() => { text.write(name); ask(); }); ask();
     },
     year(i) { if (i === now || !years[i]) return; from = now; now = i; hop = 0; ask(); },

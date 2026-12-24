@@ -28,6 +28,9 @@ const CHECK = {
   others: 'Does this quote mention ingredients, raw materials, suppliers or other people, and say that they are not tested on animals, do not test on animals, or are not allowed to?',
 };
 
+// This approval has a supplier rule of its own: no testing by suppliers after a fixed date. So "we monitor our suppliers to meet it" covers them.
+export const supplierRule = (f) => /leaping bunny|cruelty free international/i.test(`${f.certifier_quote} ${f.others_quote}`) && /supplier|ingredient/i.test(f.others_quote);
+
 // Facts from the model, each checked twice: by code (is the quote there?) and by the decision model (does it say so?).
 export async function readPolicy(ai, text) {
   if (!/\b(the|our|we|not|and)\b/i.test(text)) return { status: 'skip' }; // the checks below are only proven on English
@@ -49,7 +52,7 @@ export async function readPolicy(ai, text) {
   for (const [field, quote, q] of [['legal_exception', f.legal_quote, CHECK.legal], ['covers_others', f.others_quote, CHECK.others]]) {
     if (!f[field]) continue;
     const r = await holds(quote, q);
-    if (r === 'yes') continue;
+    if (r === 'yes' || (r === 'unsure' && field === 'covers_others' && onPage(f.certifier_quote, text) && supplierRule(f))) continue;
     // Doubt only matters when the colour hangs on it.
     if (r === 'unsure' && stepOf(f) !== stepOf({ ...f, [field]: false })) doubts.push(`${field}: ${r}`);
     else f[field] = false;

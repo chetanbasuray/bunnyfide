@@ -12,6 +12,9 @@ export async function sourcesFor({ slug, question, db, web, reading }) {
     let prev;
     const caps = b.versions.filter((v, i) => { const keep = v.step !== prev || i === b.versions.length - 1; prev = v.step; return keep; });
     for (const v of caps) list.push({ title: `${b.name} policy page, saved ${day(v.ts)}`, publisher: 'Company website, saved copy', url: v.link, text: `On ${day(v.ts)} the policy page of ${b.name} said: ${v.quotes.map((q) => `"${q}"`).join(' ')} (our reading: ${STEPS[v.step].says})` });
+    const { lab, others } = b.science;
+    if (lab?.total) list.push({ title: `Papers by ${lab.name} scientists that report animal tests`, publisher: 'Europe PMC, counted by this site', url: `https://europepmc.org/search?query=${encodeURIComponent(`AFF:"${lab.name}"`)}`, text: `We found ${lab.total} papers from ${lab.from} to ${lab.to} with an author at ${lab.name} whose summary reports new tests on living animals. By purpose: ${Object.entries(lab.purposes).map(([k, n]) => `${k} ${n}`).join(', ')}. A partner may have done the test. A paper does not show that a product on sale was tested on animals.` });
+    for (const p of [...(lab?.papers.filter((x) => x.purpose === 'cosmetics').slice(0, 5) ?? []).map((x) => ({ ...x, by: `with an author at ${lab.name}` })), ...others.slice(0, 6).map((x) => ({ ...x, by: 'without a company author' }))]) list.push({ title: p.title, publisher: `${p.journal}, ${p.year}`, url: p.url, text: `A ${p.year} paper ${p.by} says: "${p.quote}"` });
     for (const s of b.sources) list.push({ title: s.title, publisher: s.publisher, url: s.url, text: s.excerpt });
   }
   for (const r of reading) list.push({ title: r.title, publisher: r.publisher, url: r.url, text: r.says });

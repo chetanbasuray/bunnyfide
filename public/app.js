@@ -34,6 +34,9 @@ function pan(step, tag = 'span', props = {}) {
   if (step != null) p.append(svg(MARK[STEPS[step].light], '', 20));
   return p;
 }
+// One year of a brand: a colour, a softer colour when it is only likely, or grey.
+const yearPan = (y, ...a) => { const p = pan(y?.step ?? y?.like ?? null, ...a); if (y?.like != null) p.classList.add('like'); return p; };
+const yearName = (y) => (y?.step != null ? STEPS[y.step].name : y?.like != null ? `Likely ${lower(STEPS[y.like].name)}` : 'No saved page');
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const yr = (ts) => ts.slice(0, 4);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -147,7 +150,7 @@ function home() {
   // The brand with the most different promises makes the best first record.
   const kinds = (b) => new Set(b.years.map((y) => y.step)).size, shelf = [...shown].sort((a, b) => kinds(b) - kinds(a) || b.years.length - a.years.length);
   const caption = el('p', { class: 'playing', 'aria-live': 'off' }); let disc = 0, timer;
-  const say = (i) => { const b = shelf[disc], y = b.years[i]; caption.replaceChildren(link(`/brand/${b.slug}`, b.name), ` in ${y.year}: ${y.step == null ? 'no saved page' : lower(STEPS[y.step].name)}`); };
+  const say = (i) => { const b = shelf[disc], y = b.years[i]; caption.replaceChildren(link(`/brand/${b.slug}`, b.name), ` in ${y.year}: ${lower(yearName(y))}`); };
   const pick = (i) => { halt(); record.year(i); say(i); };
   const record = stage(shelf[0]?.name ?? 'Soon', shelf[0]?.years ?? [], pick);
   const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
@@ -162,7 +165,7 @@ function home() {
     el('section', { class: 'hero' }, record,
       el('h1', {}, 'What makeup brands promised about animal testing, year by year'),
       el('div', {}, el('p', {}, 'Look up a brand. You get a green, yellow or red light, the exact words it published, and every time those words changed.'), searchBox()),
-      shelf.length ? el('div', { class: 'deck' }, caption, el('div', { class: 'row' }, play, shelf.length > 1 ? next : ''), el('p', { class: 'legend' }, 'Each ring is a year, with the oldest in the middle. Longer fur means a stronger promise. Bare vinyl means we have no colour for that year.')) : ''),
+      shelf.length ? el('div', { class: 'deck' }, caption, el('div', { class: 'row' }, play, shelf.length > 1 ? next : ''), el('p', { class: 'legend' }, 'Each ring is a year, with the oldest in the middle. Longer fur means a stronger promise. Pale fur is a year we did not see, between copies that say the same. Grey felt means we don’t know.')) : ''),
     shown.length ? palette(shown) : el('p', { class: 'quiet' }, 'The first brands are being researched. Look one up to move it to the front.'));
 }
 function palette(list) {
@@ -174,12 +177,12 @@ function palette(list) {
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }), years.map((y) => el('th', { scope: 'col', 'aria-label': y }, y % 2 === last % 2 ? `’${String(y).slice(2)}` : '')))),
       el('tbody', {}, order.map((b) => {
         const row = el('tr', {}, el('th', { scope: 'row' }, link(`/brand/${b.slug}`, b.name)), years.map((y, i) => {
-          const step = b.years.find((x) => x.year === y)?.step ?? null, p = pan(step, 'span', { role: 'img', 'aria-label': step == null ? 'No saved page' : STEPS[step].name, title: `${y}: ${step == null ? 'no saved page' : lower(STEPS[step].name)}` });
+          const of = b.years.find((x) => x.year === y), p = yearPan(of, 'span', { role: 'img', 'aria-label': yearName(of), title: `${y}: ${lower(yearName(of))}` });
           p.style.setProperty('--i', i); return el('td', {}, p);
         }));
         row.style.setProperty('--n', years.length); return row;
       }))),
-    el('ul', { class: 'key' }, STEPS.map((s, i) => el('li', {}, pan(i), s.name)), el('li', {}, pan(null), 'No saved page')));
+    el('ul', { class: 'key' }, STEPS.map((s, i) => el('li', {}, pan(i), s.name)), el('li', {}, yearPan({ like: 5 }), 'Paler: likely the same, no copy from that year'), el('li', {}, pan(null), 'No saved page')));
 }
 
 /* Brand */
@@ -199,12 +202,12 @@ async function brandPage(slug) {
   document.title = `${b.name} and animal testing | Bunnyfide`;
   const family = [b.owner?.name && { ...b.owner, role: 'Owner' }, ...b.sisters.map((s) => ({ ...s, role: 'Same owner' })), ...b.owns.map((s) => ({ ...s, role: 'Owned brand' }))].filter(Boolean);
   const top = el('section', { class: 'head' },
-    el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction')))),
-    b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, 'See the saved page')))
+    el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction'))), signal(b)),
+    b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, b.versions.at(-1).live ? 'See the page' : 'See the saved page')))
       : el('p', { class: 'quiet' }, `We found no saved page where ${b.name} states its policy clearly. That tells you about our search. It does not count against the brand.`));
   const disc = b.versions.length ? stage(b.name, b.years, (i) => lines.pick(i)) : null, lines = disc && timeline(b, disc);
   if (disc) top.append(disc);
-  main.replaceChildren(link('/', icon('back'), 'All brands'), top, lines ?? '',
+  main.replaceChildren(link('/', icon('back'), 'All brands'), top, lines ?? '', science(b),
     el('div', { class: 'two' },
       el('div', {}, b.changes.length ? changes(b) : '', askBox(b)),
       el('div', {},
@@ -213,6 +216,29 @@ async function brandPage(slug) {
         el('section', {}, el('h2', {}, 'Reporting and research'), sources(b.sources)),
         el('section', {}, el('h2', {}, 'See a mistake?'), el('p', { class: 'quiet small' }, b.unsure ? `${b.unsure} saved ${b.unsure === 1 ? 'page was' : 'pages were'} too unclear to use and ${b.unsure === 1 ? 'is' : 'are'} left out. ` : '', out(`https://github.com/chetanbasuray/bunnyfide/issues/new?title=${encodeURIComponent('Mistake: ' + b.name)}`, 'Report it on GitHub'))))));
   main.firstChild.className = 'back';
+}
+/* What scientists published, next to what the company says. A paper never changes the light. */
+const USE = { cosmetics: 'cosmetics', medicine: 'medicine', food: 'food', other: 'something else' };
+const papers = (n) => `${n} ${n === 1 ? 'paper' : 'papers'}`;
+function signal({ science: { lab } }) {
+  if (!lab) return '';
+  const span = lab.from === lab.to ? `in ${lab.from}` : `from ${lab.from} to ${lab.to}`;
+  return el('div', { class: 'light' }, el('span', { class: 'count', 'aria-hidden': 'true' }, lab.total),
+    el('div', {}, el('strong', {}, lab.total ? `${papers(lab.total)} with animal tests` : 'No papers with animal tests found'), el('span', { class: 'quiet' }, lab.total ? `With a ${lab.name} author, ${span}. ` : `We looked for papers with a ${lab.name} author since 2008. `, el('a', { href: '#science', onclick: (e) => { e.preventDefault(); document.getElementById('science').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } }, 'See what scientists published'))));
+}
+function science({ name, science: { lab, others } }) {
+  if (!lab && !others.length) return '';
+  const row = (p) => el('li', {}, out(p.url, p.title), el('div', { class: 'quiet small' }, [p.journal, p.year, p.animal && `tested on ${p.animal}`, p.purpose && `about ${USE[p.purpose]}`].filter(Boolean).join(', ')), el('q', {}, p.quote));
+  const list = (all) => { const ul = el('ul', { class: 'src' }, all.slice(0, 5).map(row)), rest = all.slice(5); return [ul, rest.length ? el('button', { class: 'btn second', type: 'button', onclick: (e) => { const more = rest.map(row); ul.append(...more); e.target.remove(); more[0].querySelector('a').focus(); } }, `Show ${rest.length} more`) : '']; };
+  return el('section', { class: 'science', id: 'science' }, el('h2', {}, 'What scientists published'),
+    el('p', { class: 'quiet' }, 'A company describes itself in the best light, so we also read scientific papers. They don’t change the colour above.'),
+    el('div', { class: 'pair' },
+      lab ? el('section', {}, el('h3', {}, `By ${lab.name} scientists`),
+        lab.total ? [el('p', { class: 'quiet small' }, `${papers(lab.total)} report new tests on mammals: ${Object.entries(lab.purposes).map(([k, n]) => `${n} about ${USE[k]}`).join(', ')}. ${lab.total > lab.papers.length ? `The newest ${lab.papers.length} are listed. ` : ''}A partner, such as a university, may have done the test. A paper does not show that a product you can buy was tested on animals.`), ...list([...lab.papers].sort((a, b) => (b.purpose === 'cosmetics') - (a.purpose === 'cosmetics') || b.year - a.year))]
+          : el('p', { class: 'quiet small' }, 'We found no paper since 2008 with a company author and a new test on mammals. Companies do not publish every test, so this is no proof that there were none.')) : '',
+      el('section', {}, el('h3', {}, 'By independent scientists'),
+        others.length ? [el('p', { class: 'quiet small' }, `What open papers without a listed company author say about ${name}${lab && lab.name !== name ? ` or ${lab.name}` : ''} and animal testing. These are the authors’ words, and we have not checked them.`), ...list(others)]
+          : el('p', { class: 'quiet small' }, `We found no open paper that says something specific about ${name} and animal testing.`))));
 }
 function sources(own) {
   const list = el('ul', { class: 'src' });
@@ -223,14 +249,15 @@ function sources(own) {
 }
 function timeline(b, disc) {
   const box = el('div', { class: 'wording', 'aria-live': 'polite' }), byYear = new Map(b.versions.map((v) => [Number(yr(v.ts)), v])), hints = new Map(b.mentions.map((v) => [Number(yr(v.ts)), v]));
-  let timer; const buttons = b.years.map(({ year, step }, i) => { const p = pan(step, 'button', { type: 'button', 'aria-label': `${year}: ${step == null ? 'no saved page' : STEPS[step].name}`, onclick: () => { halt(); show(i); } }); p.style.setProperty('--i', i); return p; });
+  let timer; const buttons = b.years.map((y, i) => { const p = yearPan(y, 'button', { type: 'button', 'aria-label': `${y.year}: ${yearName(y)}`, onclick: () => { halt(); show(i); } }); p.style.setProperty('--i', i); return p; });
   const play = el('button', { class: 'btn', type: 'button' }, 'Play the years');
   function show(i) {
     buttons.forEach((x, j) => x.setAttribute('aria-pressed', String(i === j))); disc.year(i);
     const { year } = b.years[i], v = byYear.get(year), hint = hints.get(year);
     box.replaceChildren(el('div', { class: 'when' }, year), v
-      ? el('div', {}, v.quotes.map((q) => el('q', {}, q)), el('p', {}, `${STEPS[v.step].says}${v.step === 5 ? `, ${v.certifier}` : ''}. `, out(v.link, `Saved page from ${month(v.ts)}`)))
-      : hint ? el('div', {}, el('q', {}, hint.quotes[0]), el('p', {}, 'A short mention on another page. We did not find the full policy for this year, so it gets no colour. ', out(hint.link, `Saved page from ${month(hint.ts)}`)))
+      ? el('div', {}, v.quotes.map((q) => el('q', {}, q)), el('p', {}, `${STEPS[v.step].says}${v.step === 5 ? `, ${v.certifier}` : ''}. `, out(v.link, v.live ? `Its website on ${Number(v.ts.slice(6, 8))} ${month(v.ts)}` : `Saved page from ${month(v.ts)}`)))
+      : hint ? el('div', {}, el('q', {}, hint.quotes[0]), el('p', {}, 'A short mention on another page. We did not find the full policy for this year, so ', b.years[i].like != null ? 'the paler colour repeats the last one we read. ' : 'it gets no colour. ', out(hint.link, `Saved page from ${month(hint.ts)}`)))
+      : b.years[i].like != null ? el('div', {}, el('p', {}, `We have no copy from ${year}. The copies before and after it say the same: ${lower(STEPS[b.years[i].like].says)}.`))
       : el('div', {}, el('p', {}, 'We have no saved page we could read from this year. The policy may have been online anyway.')));
   }
   const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
@@ -306,15 +333,19 @@ function how() {
     el('h1', {}, 'How it works'),
     p('In the US, “cruelty free” has no legal definition. A brand can change what it means by the words without telling anyone. Old copies of its website still show what it said before, so we read those.'),
     el('h2', {}, 'What the colours mean'), el('ul', { class: 'steps' }, STEPS.map((s, i) => el('li', {}, pan(i), el('div', {}, s.says))), el('li', {}, pan(null), el('div', {}, 'We found no saved page we could read. This is not a mark against the brand'))),
-    p('Some pages only mention the subject, for example an “About us” page that says “we never test”. If the full policy says more, such a mention does not count as a weaker promise, and that year gets no colour.'),
+    p('Some pages only mention the subject, for example an “About us” page that says “we never test”. If the full policy says more, such a mention does not count as a weaker promise.'),
+    p('A paler colour marks a year that we did not see in full. Either the copies before and after it say the same, or a short line from that year repeats the promise. It is our best guess, and it never decides the light of today.'),
     p('The light needs a saved page from the last two years. If the newest one is older, we show no colour for today and say what the last known page said.'),
     p('A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
     el('h2', {}, 'From an old web page to a colour'),
-    p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year. The links open the closest copy in the Wayback Machine, so its date can differ a little from the one we read.'),
+    p('Common Crawl is an open archive that has kept dated copies of websites since 2008. For each brand we look for one copy of its policy per half year. The links open the closest copy in the Wayback Machine, so its date can differ a little from the one we read. Once a month we also read the policy on the brand’s own website, if the site allows it.'),
     p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out.'),
     p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory. ', link('/ai', 'See everything we use AI for'), '.'),
+    el('h2', {}, 'What scientists published'),
+    p('Companies speak well of themselves, so we also search Europe PMC, a free library of scientific papers. We look for two things. The first is papers since 2008 with an author who works at the company, where the summary reports a new test on living mammals. The second is open papers by other scientists that say something specific about the company and animal testing.'),
+    p('We show these papers beside the light and they never change it. A paper by a company scientist can be about a medicine or a food, and a partner may have done the test. We leave out studies on cells, older data, and fish embryos, which are often used to replace animal tests. We only count what the summary says, and at most the newest 400 papers we find per company.'),
     el('h2', {}, 'What this cannot tell you'),
-    el('ul', {}, el('li', {}, 'What happens in a laboratory. We only see what companies publish.'), el('li', {}, 'Whether a certificate is still valid. The darkest green means the policy names a certifier. We have not asked the certifier.'), el('li', {}, 'Why a page is missing. An empty pan means the archive has no copy we could read.'), el('li', {}, 'Everything a company says. A policy may also live in a report or on a page we did not find.'), el('li', {}, 'How often the AI misreads a page. We have not measured that yet, so open the saved page before you rely on a colour.')),
+    el('ul', {}, el('li', {}, 'What happens in a laboratory. We only see what companies and scientists publish.'), el('li', {}, 'Whether a certificate is still valid. The darkest green means the policy names a certifier. We have not asked the certifier.'), el('li', {}, 'Why a page is missing. A grey box means the archive has no copy we could read.'), el('li', {}, 'Everything a company says. A policy may also live in a report or on a page we did not find.'), el('li', {}, 'How often the AI misreads a page. We have not measured that yet, so open the saved page before you rely on a colour.')),
     p('A photo you upload is sent to the model to read the brand name and is not stored. When you look up a new brand we store its name and a scrambled visitor code that changes every day.'),
     el('div', { class: 'two' }), el('h2', {}, 'General reading'), sources([])));
   main.querySelector('.two').replaceWith(Object.assign(askBox(null)));
@@ -334,10 +365,12 @@ function aiPage() {
     p('When you upload a photo of a product, AI reads the brand name printed on it. It does nothing else with the photo.'),
     h('Adding a new brand'),
     p('When you ask for a brand we don’t have, AI checks that it is a real cosmetics brand. If we don’t know its website, AI suggests one, and our code checks that the brand’s name is on that site’s home page.'),
+    h('Reading scientific papers'),
+    p('AI reads the summary of each paper with a company author and decides if the study itself tested on living mammals, and what it was for. It must copy the words that show it, our code checks that they are there, and a second model has to agree. For papers by other scientists, AI picks the sentence that says something about the brand and animal testing.'),
     h('Sorting news and research'),
     p('When a search finds articles about a brand, AI decides if they are about that brand and animal testing. Only articles from publishers on our list can appear.'),
     h('What AI does not do'),
-    el('ul', {}, el('li', {}, 'Choose a colour. A fixed table in our code does that. You can see it on ', link('/how', 'How it works'), '.'), el('li', {}, 'Write the quotes. They are the brand’s own words, copied from the saved page.'), el('li', {}, 'Draw the record or the rabbit. Those are drawn by our code.')),
+    el('ul', {}, el('li', {}, 'Choose a colour. A fixed table in our code does that. You can see it on ', link('/how', 'How it works'), '.'), el('li', {}, 'Write the quotes. They are the brand’s own words, or the scientists’ own words, copied from the page or paper.'), el('li', {}, 'Draw the record or the rabbit. Those are drawn by our code.')),
     h('What happens to what you send'),
     p('Your question, your photo or the name of a brand we don’t have goes to Nebius Token Factory, the service that runs the models. If we search the news to answer a question, the question also goes to Tavily, the search service. We do not store questions or photos on our server. Please leave personal details out of both.'),
     h('The models'),

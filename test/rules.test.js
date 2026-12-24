@@ -19,7 +19,7 @@ test('history: direction, gaps and changes', () => {
   const h = history([{ ts: '20201127000000', step: 5 }, { ts: '20120610000000', step: 2 }, { ts: '20121127000000', step: 5 }], '2021-03-01');
   assert.equal(h.light, 'green');
   assert.equal(h.direction, 'steady');
-  assert.deepEqual(h.years[1], { year: 2013, step: null });
+  assert.deepEqual(h.years[1], { year: 2013, step: null, like: 5, why: 'between' });
   assert.equal(h.changes.length, 1);
   assert.equal(h.changes[0].better, true);
   assert.equal(history([{ ts: '20180101', step: 5 }, { ts: '20240101', step: 2 }]).direction, 'slipping');
@@ -49,4 +49,11 @@ test('a shorter mention on another page is not a weaker promise', () => {
   // The same page getting shorter is a real change, and so is an exception on any page.
   assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 3, 'policy')]).mentions.length, 0);
   assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 2, 'faq')]).mentions.length, 0);
+});
+
+test('a year without a page is only called likely when the copies around it agree, or a short line repeats it', () => {
+  const y = (v, m) => at(v, new Date('2024-06-01'), m).years.map((x) => x.step ?? (x.like != null ? `~${x.like}` : '-')).join(' ');
+  assert.equal(y([{ ts: '20180101', step: 2 }, { ts: '20200101', step: 2 }, { ts: '20220101', step: 5 }]), '2 ~2 2 - 5 - -');
+  assert.equal(y([{ ts: '20200101', step: 5 }], [{ ts: '20230101', step: 3 }]), '5 - - ~5 -');
+  assert.equal(at([{ ts: '20200101', step: 5 }], new Date('2024-06-01'), [{ ts: '20240101', step: 3 }]).light, 'grey', 'likely is never the light of today');
 });
