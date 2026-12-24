@@ -170,7 +170,9 @@ function create() {
     const c = Math.cos(turn), s = Math.sin(turn); u.foot.value.set(x * c - z * s, x * s + z * c, Math.max(0, 1 - up * 2.5)); u.now.value = now;
     renderer.render(scene, camera); still = !moving; if (!still) ask();
   }
-  const ask = () => { if (!frame && seen && !document.hidden) frame = requestAnimationFrame(draw); };
+  // The graphics card prepares in the background, so the page stays usable meanwhile.
+  let ready = false; renderer.compileAsync(scene, camera).finally(() => { ready = true; ask(); });
+  const ask = () => { if (ready && !frame && seen && !document.hidden) frame = requestAnimationFrame(draw); };
   function fit() {
     const w = canvas.parentElement?.clientWidth, h = canvas.parentElement?.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 1.6)); renderer.setSize(w, h);

@@ -44,6 +44,8 @@ export async function guard(req, env, next) {
   if (!(await env.PACE.limit({ key: id })).success) return no('slow_down', 429);
   const r = await next(), out = new Response(r.body, r);
   out.headers.set('X-Robots-Tag', HEADERS['X-Robots-Tag']);
+  // Fonts and the 3D library never change, so the visitor's own browser may keep them. "private" keeps them out of shared caches.
+  if (r.ok && /^\/(fonts|vendor)\//.test(pathname) && !/html/.test(r.headers.get('Content-Type') ?? '')) out.headers.set('Cache-Control', 'private, max-age=2592000');
   return out;
 }
 

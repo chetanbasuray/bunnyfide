@@ -12,9 +12,17 @@ jobs:
       - run: npm test
       - run: docker build -t bunnyfide .
 
+  scores:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm run scores
+
   # Both jobs wait until the repository variable DEPLOY is set to "on".
   server:
-    needs: test
+    needs: [test, scores]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY == 'on'
     runs-on: ubuntu-latest
     environment: production

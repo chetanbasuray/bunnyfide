@@ -129,6 +129,9 @@ async function shrink(f) {
   return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
 }
 
+const loaded = new Promise((r) => (document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true })));
+const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))));
+const idle = () => loaded.then(painted).then(() => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 200))));
 /* The fur record. It is decoration for a mouse or finger: the same years are in the buttons and tables below. */
 function stage(name, years, onpick) {
   const spin = el('button', { class: 'btn second spin', type: 'button', hidden: true }, 'Stop spinning'), box = el('div', { class: 'stage' }, spin);
@@ -136,7 +139,8 @@ function stage(name, years, onpick) {
   box.year = (i) => { at = i; r?.year(i); };
   box.play = (n, y) => { name = n; years = y; at = undefined; r?.play(n, y); };
   spin.onclick = () => { on = !on; spin.textContent = on ? 'Stop spinning' : 'Spin'; r.spin(on); };
-  import('/record.js').then((m) => {
+  // Text first: the record waits until the page is there and the browser has nothing better to do.
+  idle().then(() => import('/record.js')).then((m) => {
     if (!box.isConnected) return;
     r = m.record(); r.mount(box); r.play(name, years); r.onpick = onpick; if (at != null) r.year(at); spin.hidden = !on;
   }).catch((e) => { console.warn('No 3D here:', e.message); box.remove(); });

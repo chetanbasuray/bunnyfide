@@ -50,3 +50,11 @@ test('a pass is only given after Turnstile says yes for this site', async (t) =>
   assert.deepEqual([(await ask({ success: false })).status, (await ask({ success: true, hostname: 'evil' })).status, (await ask(null)).status], [403, 403, 503]);
   const r = await ask({ success: true, hostname: 'x' }); assert.equal(r.status, 204); assert.match(r.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax/);
 });
+
+test('fonts and the 3D library stay in the visitor\'s own browser, pages and data do not', async () => {
+  const assets = { fetch: async (r) => new Response('x', { headers: { 'Content-Type': new URL(r.url).pathname.endsWith('.js') ? 'text/javascript' : 'text/html', 'Cache-Control': 'no-store' } }) };
+  const e = gated({ ASSETS: assets }), Cookie = `__Host-person=${await pass(get('/', { headers: UA }), e)}`;
+  const kept = async (p) => (await worker.fetch(get(p, { headers: { Cookie, ...UA } }), e)).headers.get('Cache-Control');
+  assert.equal(await kept('/vendor/three.js'), 'private, max-age=2592000');
+  for (const p of ['/', '/app.js', '/vendor/missing', '/api/brands']) assert.equal(await kept(p), 'no-store', p);
+});
