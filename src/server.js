@@ -40,28 +40,28 @@ export function createApp({ db, ai, web = createWeb({}), reading = [], token = '
     const b = db.brand(slug);
     if (!b) throw new Refuse(404, 'unknown');
     const line = db.line().map((x) => x.slug);
-    return { slug, name: b.name, status: b.status, progress: b.progress, place: line.indexOf(slug) + 1 || null };
+    return { slug, name: b.name, shown: Boolean(b.published), status: b.status, progress: b.progress, place: line.indexOf(slug) + 1 || null };
   };
 
   const routes = {
     'GET /api/brands': () => listView(db),
     'GET /api/reading': () => reading,
     'GET /api/health': () => ({ ok: true }),
-    'GET /api/changed': (req, url) => db.all("SELECT slug, updated_at FROM brands WHERE updated_at > ? AND (status IN ('done','none') OR slug IN (SELECT slug FROM captures WHERE status='ok')) ORDER BY updated_at LIMIT 40", Number(url.searchParams.get('since')) || 0),
+    'GET /api/changed': (req, url) => db.all('SELECT slug, published FROM brands WHERE published > ? ORDER BY published', Number(url.searchParams.get('since')) || 0),
     async 'POST /api/request'(req, url, visitor) {
       const name = String((await json(req)).name ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
       const slug = slugify(name);
       if (!slug || name.length > 60) throw new Refuse(400, 'bad_name');
-      const known = db.brand(slug);
-      if (known && ['done', 'none'].includes(known.status)) return place(slug);
+      const known = db.find(slug);
+      if (known?.published || known?.status === 'failed') return place(known.slug);
       if (!known) {
         if (db.newToday(visitor) >= NEW_PER_DAY) throw new Refuse(429, 'enough_today');
         limit(visitor);
         const v = verdict(await ai.decide('visitors', 'Is this the name of a real makeup, skincare or cosmetics brand?', name));
         if (v !== 'yes') throw new Refuse(422, v === 'no' ? 'not_a_brand' : 'not_sure');
       }
-      db.want(slug, name, visitor);
-      return place(slug);
+      db.want(known?.slug ?? slug, name, visitor);
+      return place(known?.slug ?? slug);
     },
     async 'POST /api/ask'(req, url, visitor) {
       const { slug, question } = await json(req);

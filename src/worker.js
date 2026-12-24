@@ -34,7 +34,7 @@ for (;;) {
     // Try again later and let other brands go first. Stored pages are not read twice.
     const tries = brand.tries + 1;
     log(`${brand.slug}: ${e.message}, try ${tries}`);
-    db.set(brand.slug, { status: tries >= 6 ? 'none' : 'queued', progress: null, tries: tries >= 6 ? 0 : tries, researched_at: Date.now(), retry_at: Date.now() + tries * 15 * 60_000 });
+    db.set(brand.slug, { status: tries >= 6 ? 'failed' : 'queued', progress: null, tries: tries >= 6 ? 0 : tries, researched_at: Date.now(), retry_at: Date.now() + tries * 15 * 60_000 });
   }
 }
 db.close();

@@ -55,4 +55,4 @@ export function createAI({ key, db, fetch = globalThis.fetch, limits = LIMITS })
     },
   };
 }
-export const verdict = (p) => (p >= 0.8 ? 'yes' : p <= 0.2 ? 'no' : 'unsure');
+export const verdict = (p, sure = 0.8) => (p >= sure ? 'yes' : p <= 0.2 ? 'no' : 'unsure');

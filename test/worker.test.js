@@ -10,16 +10,17 @@ function env(routes) {
 const get = (p, i) => new Request('https://x' + p, i);
 
 test('copies changed brands, then serves them while the server is off', async () => {
-  const e = env({ '/api/changed?since=0': [{ slug: 'acme', updated_at: 5 }], '/api/brands': { brands: [] }, '/api/reading': [], '/api/brand/acme': { name: 'Acme' } });
+  const e = env({ '/api/changed?since=0': [{ slug: 'acme', published: 5 }], '/api/brands': { brands: [{ slug: 'acme' }, { slug: 'sister' }] }, '/api/reading': [], '/api/brand/acme': { name: 'Acme' }, '/api/brand/sister': { name: 'Sister' } });
   assert.equal(await copy(e), 1);
   assert.equal(e.kv.get('since'), '5');
+  assert.ok(e.kv.has('brand/sister'));
   e.ORIGIN = env(null).ORIGIN;
   assert.deepEqual(await (await api(get('/api/brand/acme'), e)).json(), { name: 'Acme' });
   const r = await api(get('/api/ask', { method: 'POST', body: '{}' }), e);
   assert.deepEqual([r.status, await r.json()], [503, { error: 'offline' }]);
 });
 test('a failed copy does not move the marker', async () => {
-  const e = env({ '/api/changed?since=0': [{ slug: 'acme', updated_at: 5 }], '/api/brands': {}, '/api/reading': [] });
+  const e = env({ '/api/changed?since=0': [{ slug: 'acme', published: 5 }], '/api/brands': { brands: [{ slug: 'acme' }] }, '/api/reading': [] });
   await assert.rejects(copy(e)); assert.equal(e.kv.get('since'), undefined);
 });
 test('passes the real visitor address and hides internal routes', async () => {

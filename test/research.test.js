@@ -32,9 +32,23 @@ test('work resumes after the archive fails, without reading a page twice', async
   };
   const go = () => researchBrand({ brand: db.brand('acme'), db, ai: fake(facts()), archive, web: { on: false } });
   await assert.rejects(go(), ArchiveError);
+  assert.equal(brandView(db, 'acme'), null, 'half a history stays hidden');
   fail = false;
   assert.equal(await go(), 3);
   assert.deepEqual(read, ['20120101', '20130101', '20140101']);
-  assert.equal(brandView(db, 'acme').light, 'yellow');
+  assert.deepEqual([brandView(db, 'acme').light, brandView(db, 'acme').last.step], ['grey', 3]);
   assert.equal(db.brand('acme').status, 'done');
+});
+
+test('doubt that cannot change the colour does not hide a page', async () => {
+  const f = facts({ legal_exception: true, legal_quote: 'except where required by law', covers_others: true, others_quote: 'never test our products' });
+  const ai = { json: async () => structuredClone(f), decide: async (_, q) => (q.includes('suppliers') ? 0.5 : 0.99) };
+  assert.deepEqual([(await readPolicy(ai, TEXT)).status, (await readPolicy(ai, TEXT)).step], ['ok', 2]);
+  f.legal_exception = false;
+  assert.equal((await readPolicy(ai, TEXT)).status, 'review');
+});
+
+test('a brand is never shown as worse than its page', async () => {
+  const f = facts({ stance: 'wants_to_end', stance_quote: 'We never test our products' });
+  assert.equal((await readPolicy(fake(f), TEXT)).status, 'review');
 });

@@ -84,13 +84,13 @@ function searchBox(start = '') {
   const tell = (...k) => { note.hidden = !k.length; note.replaceChildren(...k); };
   function draw() {
     const q = plain(input.value);
-    hits = q ? brands.filter((b) => plain(b.name).includes(q)).slice(0, 6) : []; at = Math.min(at, hits.length - 1);
+    hits = q ? brands.filter((b) => [b.name, ...b.aliases].some((n) => plain(n).includes(q))).slice(0, 6) : []; at = Math.min(at, hits.length - 1);
     list.hidden = !hits.length; input.setAttribute('aria-expanded', String(!!hits.length));
     if (at >= 0) input.setAttribute('aria-activedescendant', `o${at}`); else input.removeAttribute('aria-activedescendant');
     list.replaceChildren(...hits.map((b, i) => el('li', { id: `o${i}`, role: 'option', 'aria-selected': String(i === at), onmousedown: (e) => { e.preventDefault(); go(`/brand/${b.slug}`); } }, dot(b.step), b.name)));
   }
   async function find(name) {
-    const exact = brands.find((b) => plain(b.name) === plain(name)) ?? (at >= 0 ? hits[at] : null);
+    const exact = brands.find((b) => [b.name, ...b.aliases].some((n) => plain(n) === plain(name))) ?? (at >= 0 ? hits[at] : null);
     if (exact) return go(`/brand/${exact.slug}`);
     if (!plain(name)) return input.focus();
     list.hidden = true; tell('Checking the name');
@@ -155,13 +155,13 @@ function palette(list) {
 /* Brand */
 const TREND = { improving: 'Better than three years earlier', slipping: 'Weaker than three years earlier', steady: 'The same as three years earlier', stuck: 'Has hoped to stop for three years or more, and has not said it stopped' };
 function story(b) {
-  const c = b.history.changes, last = b.versions.at(-1);
+  const c = b.changes, last = b.versions.at(-1);
   if (!c.length) return `In every saved page we could read, from ${yr(b.versions[0].ts)} to ${yr(last.ts)}, the promise stayed the same.`;
   const up = c.filter((x) => x.better).length, down = c.length - up;
   const at = (ts) => b.versions.find((v) => v.ts === ts);
   if (up && !down) return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and never weaker. ${b.name} deserves credit for that.`;
   if (down && !up) return `The promise got weaker ${down === 1 ? `once, between ${month(c[0].from)} and ${month(c[0].to)}` : `${down} times`}.`;
-  return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and weaker ${down === 1 ? 'once' : `${down} times`}. It started at “${lower(STEPS[at(b.versions[0].ts).step].name)}” and now stands at “${lower(STEPS[last.step].name)}”.`;
+  return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and weaker ${down === 1 ? 'once' : `${down} times`}. It started at “${lower(STEPS[at(b.versions[0].ts).step].name)}” and ends at “${lower(STEPS[last.step].name)}”.`;
 }
 async function brandPage(slug) {
   let b;
@@ -169,12 +169,12 @@ async function brandPage(slug) {
   document.title = `${b.name} and animal testing | Fur the Record`;
   const family = [b.owner?.name && { ...b.owner, role: 'Owner' }, ...b.sisters.map((s) => ({ ...s, role: 'Same owner' })), ...b.owns.map((s) => ({ ...s, role: 'Owned brand' }))].filter(Boolean);
   const top = el('section', { class: 'head' },
-    el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? '' : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? 'No saved policy we could read' : TREND[b.direction] ?? 'Too little history to call a direction')))),
+    el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction')))),
     b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, 'See the saved page')))
       : el('p', { class: 'quiet' }, `We found no saved page where ${b.name} states its policy clearly. That tells you about our search. It does not count against the brand.`));
   main.replaceChildren(link('/', icon('back'), 'All brands'), top, b.versions.length ? timeline(b) : '',
     el('div', { class: 'two' },
-      el('div', {}, b.history.changes.length ? changes(b) : '', askBox(b)),
+      el('div', {}, b.changes.length ? changes(b) : '', askBox(b)),
       el('div', {},
         el('section', {}, el('h2', {}, 'Family'), family.length ? el('ul', { class: 'fam' }, family.map((f) => el('li', {}, pan(f.step), link(`/brand/${f.slug}`, f.name), el('span', { class: 'quiet' }, f.role)))) : el('p', { class: 'quiet small' }, 'We have not confirmed who owns this brand.'),
           family.length ? el('p', { class: 'quiet small' }, `Each brand keeps its own light. We found no public evidence either way on whether these brands share animal-test data. `, b.owner?.source ? out(b.owner.source, 'Source for the owner') : '') : ''),
@@ -184,7 +184,7 @@ async function brandPage(slug) {
 }
 function sources(own) {
   const list = el('ul', { class: 'src' });
-  const row = (s) => el('li', {}, out(s.url, s.title), el('div', { class: 'quiet small' }, `${s.publisher}${s.contradicts ? '. Conflicts with the policy' : ''}`));
+  const row = (s) => el('li', {}, out(s.url, s.title), el('div', { class: 'quiet small' }, `${s.publisher}`));
   list.append(...own.map(row));
   api('reading').then((r) => list.append(...r.map(row))).catch(() => {});
   return list;
@@ -211,7 +211,7 @@ function timeline(b) {
 }
 function changes(b) {
   const at = (ts) => b.versions.find((v) => v.ts === ts), said = (v) => v.quotes.map((q) => `“${q}”`).join(' ');
-  return el('section', {}, el('h2', {}, 'When the words changed'), el('p', { class: 'quiet' }, story(b)), b.history.changes.map((c) => {
+  return el('section', {}, el('h2', {}, 'When the words changed'), el('p', { class: 'quiet' }, story(b)), b.changes.map((c) => {
     const x = at(c.from), y = at(c.to);
     return el('div', { class: 'change' }, el('h3', {}, pan(x.step), pan(y.step), `${c.better ? 'Stronger' : 'Weaker'} by ${month(c.to)}`),
       el('dl', {}, el('dt', {}, yr(x.ts)), el('dd', {}, said(x), ' ', out(x.link, 'saved page')), el('dt', {}, yr(y.ts)), el('dd', {}, said(y), ' ', out(y.link, 'saved page'))));
@@ -248,7 +248,8 @@ async function waiting(slug) {
       box.replaceChildren(el('h1', {}, 'The research server is not answering'), el('p', { class: 'quiet' }, e.message)); return;
     }
     if (!on) return;
-    if (['done', 'none'].includes(s.status)) { await load(); return route(); }
+    if (s.shown) { await load(); return route(); }
+    if (s.status === 'failed') { box.replaceChildren(el('h1', {}, `We could not finish ${s.name}`), el('p', { class: 'quiet' }, 'The web archive stopped answering, so we have no result. This says nothing about the brand. We will try again within a month.')); return; }
     const text = JSON.stringify(s);
     if (text !== shown) {
       shown = text; document.title = `${s.name}: being researched | Fur the Record`;
@@ -269,10 +270,11 @@ function how() {
     el('h1', {}, 'How it works'),
     p('In the US, “cruelty free” has no legal definition. A brand can change what it means by the words without telling anyone. Old copies of its website still show what it said before, so we read those.'),
     el('h2', {}, 'What the colours mean'), el('ul', { class: 'steps' }, STEPS.map((s, i) => el('li', {}, pan(i), el('div', {}, s.says))), el('li', {}, pan(null), el('div', {}, 'We found no saved page we could read. This is not a mark against the brand'))),
-    p('Reliable reporting that conflicts with a policy holds the light at yellow. A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
+    p('The light needs a saved page from the last two years. If the newest one is older, we show no colour for today and say what the last known page said.'),
+    p('A brand keeps its own light when its owner or a sister brand has another colour, and we show those next to it.'),
     el('h2', {}, 'From an old web page to a colour'),
     p('The Wayback Machine keeps dated copies of websites. For each brand we take up to two copies of the policy page per year.'),
-    p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out until a person has looked at it.'),
+    p('A small, fast model, Nemotron 3.5 Lightning, decides if a page is about the policy at all. A larger one, Nemotron 3.5 Super VL, then picks out what the policy says and copies the exact words. Our code checks that those words are on the page, and the small model checks that they mean what the larger one said. If either check fails, that copy is left out.'),
     p('No model chooses a colour. A fixed table in our code does, and it is the table above. All models run on Nebius Token Factory.'),
     el('h2', {}, 'What this cannot tell you'),
     el('ul', {}, el('li', {}, 'What happens in a laboratory. We only see what companies publish.'), el('li', {}, 'Whether a certificate is still valid. The darkest green means the policy names a certifier. We have not asked the certifier.'), el('li', {}, 'Why a page is missing. An empty pan means the archive has no copy we could read.'), el('li', {}, 'Everything a company says. A policy may also live in a report or on a page we did not find.'), el('li', {}, 'How often the AI misreads a page. We have not measured that yet, so open the saved page before you rely on a colour.')),

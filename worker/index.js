@@ -6,16 +6,17 @@ const origin = (env, path, init = {}) => env.ORIGIN.fetch(`http://api:8080${path
   ...init, headers: { ...init.headers, 'x-ftr-token': env.ORIGIN_TOKEN }, signal: AbortSignal.timeout(init.method === 'POST' ? 95_000 : 15_000),
 });
 
-// Every ten minutes: copy what changed since last time.
+// Every ten minutes, if a brand was finished: refresh every page, because family lights appear on other brands too.
 export async function copy(env) {
   const since = (await env.COPY.get('since')) ?? '0';
-  const changed = await (await origin(env, `/api/changed?since=${since}`)).json();
+  const changed = JSON.parse(await ok(await origin(env, `/api/changed?since=${since}`)));
   if (!changed.length) return 0;
-  // Family lights and the list show other brands too, so the list goes first and brands follow.
-  await env.COPY.put('brands', await ok(await origin(env, '/api/brands')));
-  await env.COPY.put('reading', await ok(await origin(env, '/api/reading')));
-  for (const { slug } of changed) await env.COPY.put(`brand/${slug}`, await ok(await origin(env, `/api/brand/${slug}`)));
-  await env.COPY.put('since', String(changed.at(-1).updated_at));
+  const list = await ok(await origin(env, '/api/brands'));
+  const pages = [['brands', list], ['reading', await ok(await origin(env, '/api/reading'))]];
+  for (const { slug } of JSON.parse(list).brands) pages.push([`brand/${slug}`, await ok(await origin(env, `/api/brand/${slug}`))]);
+  // The free plan allows 1000 writes a day, so only what differs is written.
+  for (const [k, v] of pages) if ((await env.COPY.get(k)) !== v) await env.COPY.put(k, v);
+  await env.COPY.put('since', String(changed.at(-1).published));
   return changed.length;
 }
 async function ok(r) { if (!r.ok) throw new Error(`origin ${r.status}`); return r.text(); }

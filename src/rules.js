@@ -20,22 +20,24 @@ export function stepOf(f) {
 const yearOf = (ts) => Number(ts.slice(0, 4));
 const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
 
-// versions: [{ts, step}] with checked steps only. reported: reliable reporting contradicts the policy.
-export function history(versions, { reported = false } = {}) {
+// An old page says nothing about today, so a light needs a page from the last two years.
+const FRESH = 24;
+
+// versions: [{ts, step}] with checked steps only.
+export function history(versions, now = new Date()) {
   const v = [...versions].sort((a, b) => a.ts.localeCompare(b.ts));
   if (!v.length) return { light: 'grey', step: null, direction: null, years: [], changes: [] };
-  const last = v.at(-1);
+  const last = v.at(-1), thisYear = now.getUTCFullYear();
+  const stale = thisYear * 12 + now.getUTCMonth() + 1 - months(last.ts) > FRESH;
   const before = v.filter((x) => months(last.ts) - months(x.ts) >= 36).at(-1);
   let direction = null;
   if (before) direction = last.step > before.step ? 'improving' : last.step < before.step ? 'slipping' : 'steady';
   const stuck = last.step === 1 && !!before && v.filter((x) => months(x.ts) >= months(before.ts)).every((x) => x.step === 1);
   const years = [];
-  for (let y = yearOf(v[0].ts); y <= yearOf(last.ts); y++) {
+  for (let y = yearOf(v[0].ts); y <= thisYear; y++) {
     const of = v.filter((x) => yearOf(x.ts) === y);
     years.push({ year: y, step: of.length ? of.at(-1).step : null });
   }
   const changes = v.slice(1).flatMap((x, i) => (x.step === v[i].step ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step }]));
-  let light = STEPS[last.step].light;
-  if (reported && light === 'green') light = 'yellow';
-  return { light, step: last.step, direction: stuck ? 'stuck' : direction, years, changes, lastSeen: last.ts };
+  return { light: stale ? 'grey' : STEPS[last.step].light, step: stale ? null : last.step, direction: stale ? null : stuck ? 'stuck' : direction, years, changes, last: { ts: last.ts, step: last.step } };
 }

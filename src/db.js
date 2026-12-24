@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]', found INTEGER NOT NULL DEFAULT 0,
+CREATE TABLE IF NOT EXISTS brands(slug TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]', found INTEGER NOT NULL DEFAULT 0, aliases TEXT NOT NULL DEFAULT '[]',
   owner TEXT, owner_url TEXT, seed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'queued', progress TEXT, tries INTEGER NOT NULL DEFAULT 0,
-  retry_at INTEGER NOT NULL DEFAULT 0, researched_at INTEGER, updated_at INTEGER NOT NULL DEFAULT 0);
+  retry_at INTEGER NOT NULL DEFAULT 0, researched_at INTEGER, published INTEGER, updated_at INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS captures(slug TEXT, url TEXT, ts TEXT, passages TEXT, step INTEGER, facts TEXT, status TEXT, PRIMARY KEY(slug, url, ts));
-CREATE TABLE IF NOT EXISTS sources(slug TEXT, kind TEXT, title TEXT, url TEXT, publisher TEXT, excerpt TEXT, contradicts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(slug, url));
+CREATE TABLE IF NOT EXISTS sources(slug TEXT, kind TEXT, title TEXT, url TEXT, publisher TEXT, excerpt TEXT, PRIMARY KEY(slug, url));
 CREATE TABLE IF NOT EXISTS requests(slug TEXT, day TEXT, visitor TEXT, PRIMARY KEY(slug, day, visitor));
 CREATE TABLE IF NOT EXISTS spend(day TEXT, pool TEXT, usd REAL NOT NULL, PRIMARY KEY(day, pool));
 `;
@@ -29,6 +29,8 @@ export function openDb(path) {
     close: () => db.close(),
     backup(path) { rmSync(path, { force: true }); run('VACUUM INTO ?', path); },
     brand: (slug) => get('SELECT * FROM brands WHERE slug=?', slug),
+    // "NYX" and "MAC Cosmetics" are brands we already have.
+    find: (slug) => get('SELECT * FROM brands WHERE slug=?1 OR EXISTS (SELECT 1 FROM json_each(aliases) WHERE value=?1)', slug),
     set(slug, fields) {
       const k = Object.keys(fields);
       run(`UPDATE brands SET ${k.map((x) => x + '=?').join(',')}, updated_at=? WHERE slug=?`, ...Object.values(fields), Date.now(), slug);
@@ -36,12 +38,12 @@ export function openDb(path) {
     line: () => all(LINE),
     next(now = Date.now(), staleMs = 30 * 864e5) {
       return all(LINE).find((b) => b.retry_at <= now)
-        ?? get("SELECT * FROM brands WHERE status IN ('done','none') AND researched_at < ? AND retry_at <= ? ORDER BY researched_at LIMIT 1", now - staleMs, now);
+        ?? get("SELECT * FROM brands WHERE status IN ('done','none','failed') AND researched_at < ? AND retry_at <= ? ORDER BY researched_at LIMIT 1", now - staleMs, now);
     },
     seed(b) {
-      run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,seed) VALUES(?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
-        name=excluded.name, domains=excluded.domains, pages=CASE found WHEN 1 THEN pages ELSE excluded.pages END, owner=excluded.owner, owner_url=excluded.owner_url, seed=1`,
-      slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null);
+      run(`INSERT INTO brands(slug,name,domains,pages,owner,owner_url,aliases,seed) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(slug) DO UPDATE SET
+        name=excluded.name, domains=excluded.domains, pages=CASE found WHEN 1 THEN pages ELSE excluded.pages END, owner=excluded.owner, owner_url=excluded.owner_url, aliases=excluded.aliases, seed=1`,
+      slugify(b.name), b.name, JSON.stringify(b.domains ?? []), JSON.stringify(b.pages ?? []), b.owner ? slugify(b.owner) : null, b.owner_url ?? null, JSON.stringify((b.aliases ?? []).map(slugify)));
     },
     // A daily changing hash, so an address can never be read back or followed to the next day.
     visitor: (ip, salt, now) => createHash('sha256').update(`${salt}|${today(now)}|${ip}`).digest('hex').slice(0, 16),

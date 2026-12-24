@@ -17,7 +17,7 @@ Built for the Nebius AI Builder Hackathon.
 5. Nemotron 3.5 Lightning checks that the words mean what the larger model reported.
 6. Code picks the colour from [a fixed table](src/rules.js). No model chooses a colour.
 
-If step 2, 4 or 5 is unsure, the copy is left out until a person has looked at it.
+If step 2, 4 or 5 is unsure, the copy is left out. A light also needs a page from the last two years. If the newest one is older, the site shows no colour for today and says what the last known page said.
 
 | Light | The policy says |
 |---|---|

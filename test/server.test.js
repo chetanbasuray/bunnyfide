@@ -47,3 +47,10 @@ test('answers without a real source are dropped', async () => {
   assert.equal(r.sources[0].url, 'https://b');
   assert.equal((await ask({ question: 'q?', db: openDb(':memory:'), ai: { ...ai, json: async () => ({ sentences: [] }) }, web: { on: false }, reading })).status, 'no_source');
 });
+
+test('another spelling leads to the brand we have', async () => {
+  const s = await up({ decide: async () => { throw new Error('no need to ask'); } });
+  s.db.seed({ name: 'NYX Professional Makeup', aliases: ['NYX'] });
+  assert.equal((await s.post('/api/request', { name: 'nyx' }))[1].slug, 'nyx-professional-makeup');
+  s.down();
+});
