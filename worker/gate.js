@@ -64,7 +64,7 @@ async function enter(token) {
   say(r && r.status === 429 ? 'Too many tries. Wait a minute, then reload this page.' : 'The check did not pass. Please try again.');
   if (!r || r.status !== 429) turnstile.reset();
 }
-function stuck() { say('The check could not load. Turn off any script blocker for this site, then reload.'); return true; }
+function stuck() { say('The check did not finish. Reload the page to try again. If you block scripts, allow them for this site.'); return true; }
 </script>
 <script nonce="${n}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script></head>
 <body><main><h1>One quick check</h1><p>Bunnyfide is for people, so we keep bots out. This usually takes a second.</p>
