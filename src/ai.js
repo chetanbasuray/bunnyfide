@@ -3,7 +3,8 @@ const URL_ = 'https://api.tokenfactory.nebius.com/v1/chat/completions';
 export const THINKER = 'nvidia/Nemotron-3.5-Super-VL';
 export const DECIDER = 'nvidia/Nemotron-3_5-Lightning';
 const PRICE = { [THINKER]: [0.3, 0.9], [DECIDER]: [0.06, 0.24] }; // $ per million tokens, in and out
-export const LIMITS = { research: 0.50, visitors: 0.1, total: 24 };
+// $ per day for each pool, and in total. Research stops early enough to leave `reserve` for visitors while the site is being judged.
+export const LIMITS = { research: 2, visitors: 0.1, total: 24, reserve: 5 };
 
 export class BudgetError extends Error {}
 
@@ -11,7 +12,7 @@ export function createAI({ key, db, fetch = globalThis.fetch, limits = LIMITS })
   async function call(pool, body, imageTokens = 0) {
     const [pi, po] = PRICE[body.model];
     const worst = ((JSON.stringify(body.messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.filter((c) => c.text)))).length / 3 + imageTokens) * pi + body.max_tokens * po) / 1e6;
-    if (db.spent(pool) + worst > limits[pool] || db.spentTotal() + worst > limits.total) throw new BudgetError(`${pool} budget reached`);
+    if (db.spent(pool) + worst > limits[pool] || db.spentTotal() + worst > limits.total - (pool === 'research' ? limits.reserve ?? 0 : 0)) throw new BudgetError(`${pool} budget reached`);
     let usd = worst;
     try {
       const r = await fetch(URL_, {

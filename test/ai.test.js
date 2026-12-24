@@ -31,3 +31,10 @@ test('a lost reply counts as the worst case', async () => {
   await assert.rejects(ai.json('research', 's', 'u', {}));
   assert.ok(db.spent('research') > 0.0008);
 });
+
+test('research leaves the reserve for visitors', async () => {
+  const db = openDb(':memory:'), fetch = async () => Response.json({ choices: [{ message: { content: '{}' } }], usage: {} });
+  const ai = createAI({ key: 'k', db, fetch }); db.addSpend('research', 19, '2026-01-01');
+  await assert.rejects(ai.json('research', 's', 't', {}), BudgetError);
+  assert.deepEqual(await ai.json('visitors', 's', 't', {}), {});
+});
