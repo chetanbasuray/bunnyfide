@@ -2,7 +2,8 @@
 const DAY = 86_400, COOKIE = '__Host-person';
 const text = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-const key = (env) => crypto.subtle.importKey('raw', text.encode(env.GATE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+const key = (env) => crypto.subtle.importKey('raw', text.encode(env.GATE_KEY || crypto.randomUUID()), // no key set: no pass is ever valid
+  { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 // The pass is tied to the browser it was given to.
 const claim = (until, id, req) => text.encode(`${until}.${id}.${req.headers.get('User-Agent') ?? ''}`);
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
