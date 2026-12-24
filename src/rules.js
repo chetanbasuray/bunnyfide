@@ -23,7 +23,22 @@ const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
 // An old page says nothing about today, so a light needs a page from the last two years.
 const FRESH = 24;
 
-// versions: [{ts, step}] with checked steps only.
+// An "About us" page that only says "we never test" is silent on suppliers, but the policy page may still say more.
+// So a weaker step that comes from silence on another page is a mention. It never counts as a weaker promise.
+const NEAR = 36;
+export function settle(versions) {
+  const v = [...versions].sort((a, b) => a.ts.localeCompare(b.ts)), kept = [], mentions = [];
+  const fuller = (x, y) => y.step > x.step && y.page !== x.page;
+  v.forEach((x, i) => {
+    const before = kept.at(-1), after = v.slice(i + 1).find((y) => fuller(x, y));
+    const silent = (x.step === 3 || x.step === 4) && before && fuller(x, before)
+      && (months(x.ts) - months(before.ts) <= NEAR || (after && months(after.ts) - months(x.ts) <= NEAR));
+    (silent ? mentions : kept).push(x);
+  });
+  return { kept, mentions };
+}
+
+// versions: [{ts, step}] with checked steps only, mentions already set aside.
 export function history(versions, now = new Date()) {
   const v = [...versions].sort((a, b) => a.ts.localeCompare(b.ts));
   if (!v.length) return { light: 'grey', step: null, direction: null, years: [], changes: [] };

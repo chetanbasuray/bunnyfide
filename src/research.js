@@ -92,8 +92,8 @@ export async function researchBrand({ brand, db, ai, archive, web, log = () => {
   const bare = (u) => u.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '').toLowerCase();
   const hosts = [...new Set([...domains, ...pages].map(bare))];
   const places = [...PLACES, ...known.map((k) => k.slice(k.indexOf(')') + 2))];
-  // One page speaks for a half year, so two pages with different wording do not look like a change.
-  const covered = new Set(db.all("SELECT ts FROM captures WHERE slug=? AND status='ok'", slug).map((c) => halfOf(c.ts)));
+  // One full policy speaks for a half year. After a short mention (step 3) the other crawls may still have the policy.
+  const covered = new Set(db.all("SELECT ts FROM captures WHERE slug=? AND status='ok' AND step<>3", slug).map((c) => halfOf(c.ts)));
   for (const { id, half } of crawls) for (const host of hosts) {
     if (covered.has(half) || db.get('SELECT 1 FROM scans WHERE slug=? AND crawl=? AND host=?', slug, id, host)) continue;
     say(`looking at ${host} in ${id.replace('CC-MAIN-', '')}`);
@@ -107,7 +107,7 @@ export async function researchBrand({ brand, db, ai, archive, web, log = () => {
       const same = text && db.get('SELECT * FROM captures WHERE slug=? AND passages=? LIMIT 1', slug, `${hash}\n${text}`);
       const r = !text ? { status: 'skip' } : same ? { status: same.status, facts: JSON.parse(same.facts), step: same.step } : await readPolicy(ai, text);
       db.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?)', slug, c.url, c.ts, `${hash}\n${text}`, r.step ?? null, JSON.stringify(r.facts ?? null), r.status, `${c.file} ${c.offset} ${c.length}`);
-      if (r.status === 'ok') covered.add(halfOf(c.ts));
+      if (r.status === 'ok' && r.step !== 3) covered.add(halfOf(c.ts));
     }
     db.run('INSERT INTO scans VALUES(?,?,?)', slug, id, host);
   }

@@ -1,12 +1,14 @@
-import { history, STEPS } from './rules.js';
+import { history, settle, STEPS } from './rules.js';
+import { surt } from './archive.js';
 
 const link = (ts, url) => `https://web.archive.org/web/${ts}/${/^https?:/.test(url) ? url : 'https://' + url}`;
 
-function versions(db, slug) {
+const versions = (db, slug) => settle(read(db, slug)).kept;
+function read(db, slug) {
   return db.all("SELECT * FROM captures WHERE slug=? AND status='ok' ORDER BY ts", slug).map((c) => {
     const f = JSON.parse(c.facts);
     const quotes = [f.stance_quote, f.legal_exception && f.legal_quote, f.covers_others && f.others_quote, f.certifier && f.certifier_quote].filter(Boolean);
-    return { ts: c.ts, step: c.step, link: link(c.ts, c.url), certifier: f.certifier || null, quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
+    return { ts: c.ts, step: c.step, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url), certifier: f.certifier || null, quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
   });
 }
 
@@ -22,9 +24,9 @@ export function brandView(db, slug) {
   const b = db.get(`SELECT * FROM brands WHERE slug=? AND ${SHOWN}`, slug);
   if (!b) return null;
   const family = (q, ...a) => db.all(q, ...a).map((x) => { const { light, step, name, slug: s } = card(db, x); return { slug: s, name, light, step }; });
-  const v = versions(db, slug);
+  const { kept: v, mentions } = settle(read(db, slug));
   return {
-    ...card(db, b), changes: history(v).changes, versions: v, checked: b.published,
+    ...card(db, b), changes: history(v).changes, versions: v, mentions, checked: b.published,
     owner: b.owner ? { ...family('SELECT * FROM brands WHERE slug=?', b.owner)[0], source: b.owner_url } : null,
     sisters: b.owner ? family('SELECT * FROM brands WHERE owner=? AND slug<>? ORDER BY name', b.owner, slug) : [],
     owns: family('SELECT * FROM brands WHERE owner=? ORDER BY name', slug),

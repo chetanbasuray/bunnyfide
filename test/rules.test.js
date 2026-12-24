@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepOf, history as at } from '../src/rules.js';
+import { stepOf, settle, history as at } from '../src/rules.js';
 
 const history = (v, now = '2024-06-01') => at(v, new Date(now));
 
@@ -37,4 +37,14 @@ test('an old policy is never shown as the light of today', () => {
   assert.deepEqual(h.last, { ts: '20130601', step: 5 });
   assert.deepEqual(h.years.at(-1), { year: 2026, step: null });
   assert.equal(history([{ ts: '20250601', step: 5 }], '2026-12-24').light, 'green');
+});
+
+test('a shorter mention on another page is not a weaker promise', () => {
+  const v = (ts, step, page) => ({ ts, step, page });
+  const all = [v('20081001', 3, 'about'), v('20140401', 5, 'policy'), v('20171101', 3, 'article'), v('20191001', 5, 'policy'), v('20210101', 3, 'about'), v('20220101', 3, 'about'), v('20231201', 5, 'policy')];
+  const { kept, mentions } = settle(all);
+  assert.deepEqual(kept.map((x) => x.step), [3, 5, 5, 5]); assert.equal(mentions.length, 3);
+  // The same page getting shorter is a real change, and so is an exception on any page.
+  assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 3, 'policy')]).mentions.length, 0);
+  assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 2, 'faq')]).mentions.length, 0);
 });
