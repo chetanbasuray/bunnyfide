@@ -11,7 +11,7 @@ const PAGES = [['/', 'phone'], ['/brand/softpaw', 'phone'], ['/sources', 'phone'
 
 const db = openDb(':memory:'); db.seed({ name: 'Softpaw', domains: ['softpaw.example'], pages: [] }); db.set('softpaw', { published: 1 });
 const SAID = [[2010, 0, 'We test on animals when we have to.'], [2013, 2, 'We do not test on animals, except where the law requires it.'], [2017, 2, 'We do not test on animals, except where the law requires it.'], [2021, 4, 'We never test on animals, and nobody tests for us.'], [2026, 5, 'We never test on animals, and an independent group checks our suppliers.']];
-for (const [year, step, quote] of SAID) db.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?)', 'softpaw', 'https://softpaw.example/animals', `${year}0601000000`, `x\n${quote}`, step, JSON.stringify({ stance: 'no_tests', stance_quote: quote, legal_quote: '', others_quote: '', certifier: '', certifier_quote: '', doubts: [] }), 'ok', 'x 0 0');
+for (const [year, step, quote] of SAID) db.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?)', 'softpaw', 'https://softpaw.example/animals', `${year}0601000000`, `x\n${quote}`, step, JSON.stringify({ stance: 'no_tests', stance_quote: quote, ...(step ? {} : { stance: 'tests' }), legal_exception: step === 2, legal_quote: quote, covers_others: step > 3, others_quote: quote, certifier: step === 5 ? 'Certified Kind' : '', certifier_quote: quote, doubts: [] }), 'ok', 'x 0 0');
 
 const app = createApp({ db, ai: {} }); await new Promise((r) => app.listen(0, r));
 const base = `http://localhost:${app.address().port}`, run = promisify(execFile);

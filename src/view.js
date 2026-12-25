@@ -1,4 +1,4 @@
-import { history, settle, STEPS } from './rules.js';
+import { asked, history, settle, STEPS } from './rules.js';
 import { surt } from './archive.js';
 
 const link = (ts, url, warc) => (warc === 'live' ? url : `https://web.archive.org/web/${ts}/${/^https?:/.test(url) ? url : 'https://' + url}`);
@@ -7,7 +7,7 @@ function read(db, slug) {
   return db.all("SELECT * FROM captures WHERE slug=? AND status='ok' ORDER BY ts", slug).map((c) => {
     const f = JSON.parse(c.facts);
     const quotes = [f.stance_quote, f.legal_exception && f.legal_quote, f.covers_others && f.others_quote, f.certifier && f.certifier_quote].filter(Boolean);
-    return { ts: c.ts, step: c.step, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url, c.warc), live: c.warc === 'live', certifier: f.certifier || null, quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
+    return { ts: c.ts, step: c.step, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url, c.warc), live: c.warc === 'live', certifier: f.certifier || null, why: asked(f), quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
   });
 }
 

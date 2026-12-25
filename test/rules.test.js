@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepOf, settle, history as at } from '../src/rules.js';
+import { asked, stepOf, settle, history as at } from '../src/rules.js';
 
 const history = (v, now = '2024-06-01') => at(v, new Date(now));
 
@@ -13,6 +13,14 @@ test('colour table', () => {
   assert.equal(stepOf({ ...no, covers_others: true }), 4);
   assert.equal(stepOf({ ...no, covers_others: true, certifier: 'PETA' }), 5);
   assert.equal(stepOf({ stance: 'unclear' }), null);
+});
+
+test('the four questions say which one decided the colour', () => {
+  const no = { stance: 'no_tests', stance_quote: 'We do not test.' };
+  assert.deepEqual(asked({ stance: 'tests', stance_quote: 'We test.' }), { by: 0, answers: [{ yes: false, quote: 'We test.' }] });
+  const law = asked({ ...no, legal_exception: true, legal_quote: 'Unless the law asks.', covers_others: false, others_quote: 'left over' });
+  assert.equal(law.by, 1); assert.deepEqual(law.answers[1], { yes: true, quote: 'Unless the law asks.' }); assert.deepEqual(law.answers[2], { yes: false, quote: null });
+  assert.equal(asked({ ...no, certifier: 'PETA' }).by, 2); assert.equal(asked({ ...no, covers_others: true }).by, 3);
 });
 
 test('history: direction, gaps and changes', () => {

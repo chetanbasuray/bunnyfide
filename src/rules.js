@@ -16,6 +16,14 @@ export function stepOf(f) {
   if (!f.covers_others) return 3;
   return f.certifier ? 5 : 4;
 }
+// The same table as four questions, for the page. "by" is the question that decided the colour.
+export function asked(f) {
+  const a = (yes, quote) => ({ yes: !!yes, quote: (yes && quote) || null });
+  return {
+    by: [0, 0, 1, 2, 3, 3][stepOf(f)],
+    answers: f.stance === 'no_tests' ? [a(true, f.stance_quote), a(f.legal_exception, f.legal_quote), a(f.covers_others, f.others_quote), a(f.certifier, f.certifier_quote)] : [{ yes: false, quote: f.stance_quote }],
+  };
+}
 
 const yearOf = (ts) => Number(ts.slice(0, 4));
 const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
