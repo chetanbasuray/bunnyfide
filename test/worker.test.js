@@ -58,3 +58,8 @@ test('fonts and the 3D library stay in the visitor\'s own browser, pages and dat
   assert.equal(await kept('/vendor/three.js'), 'private, max-age=2592000');
   for (const p of ['/', '/app.js', '/vendor/missing', '/api/brands']) assert.equal(await kept(p), 'no-store', p);
 });
+test('tells the server the country Cloudflare saw, not one the visitor sent', async () => {
+  const e = env({ '/api/popular': ['acme'] }), r = get('/api/popular', { headers: { 'x-country': 'DE' } });
+  assert.deepEqual(await (await api(Object.assign(r, { cf: { country: 'FR' } }), e)).json(), ['acme']);
+  assert.equal(e.ORIGIN.last.headers['x-country'], 'FR');
+});

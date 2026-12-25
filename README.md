@@ -69,4 +69,6 @@ MIT. The Schibsted Grotesk font is under the [SIL Open Font License](public/font
 
 ## Third-party code
 
-`public/vendor/three.js` is a minified part of [three.js](https://threejs.org) 0.188, MIT licence, in `public/vendor/three-LICENSE.txt`. It draws the fur record in `public/record.js`.
+`public/vendor/three.js` is a minified part of [three.js](https://threejs.org) 0.188, MIT licence, in `public/vendor/three-LICENSE.txt`. It draws the lipstick trail and the rabbit in `public/trail.js`.
+
+`data/popular.json` lists which of our brands have the most products per country in [Open Beauty Facts](https://world.openbeautyfacts.org), open data under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). `node scripts/popular.mjs` makes it again. The home page starts with one of these brands. They have no effect on any colour.

@@ -58,3 +58,9 @@ test('another spelling leads to the brand we have', async () => {
   assert.equal((await s.post('/api/request', { name: 'nyx' }))[1].slug, 'nyx-professional-makeup');
   s.down();
 });
+test('the best-known brands of a country come first, and an unknown country still gets a list', async () => {
+  const s = await up({}), list = async (c) => (await fetch(`${s.base}/api/popular`, { headers: { 'x-country': c } })).json();
+  const fr = await list('FR'), none = await list('XX');
+  assert.equal(fr[1], 'yves-rocher'); assert.equal(new Set(fr).size, fr.length); assert.ok(none.length > 10); assert.deepEqual(await list('constructor'), none);
+  s.down();
+});

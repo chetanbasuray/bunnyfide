@@ -27,6 +27,8 @@ async function json(req) {
 }
 const imageType = (b) => (b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(1, 4).toString() === 'PNG' ? 'image/png' : b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null);
 
+const POPULAR = JSON.parse(readFileSync(new URL('../data/popular.json', import.meta.url)));
+
 export function createApp({ db, ai, web = createWeb({}), reading = [], token = '', salt = randomBytes(16).toString('hex'), perHour = 20 }) {
   const uses = new Map(); // AI questions and photos per visitor, this hour
   function limit(visitor) {
@@ -46,6 +48,8 @@ export function createApp({ db, ai, web = createWeb({}), reading = [], token = '
   const routes = {
     'GET /api/brands': () => listView(db),
     'GET /api/reading': () => reading,
+    // The best-known brands in the visitor's country, then the best-known ones anywhere. The country is used for this answer only.
+    'GET /api/popular': (req) => [...new Set([...(Object.hasOwn(POPULAR, req.headers['x-country'] ?? '') ? POPULAR[req.headers['x-country']] : []), ...POPULAR.all])],
     'GET /api/health': () => ({ ok: true }),
     'GET /api/changed': (req, url) => db.all('SELECT slug, published FROM brands WHERE published > ? ORDER BY published', Number(url.searchParams.get('since')) || 0),
     async 'POST /api/request'(req, url, visitor) {

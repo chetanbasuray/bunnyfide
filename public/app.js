@@ -7,7 +7,7 @@ const ICON = {
   camera: 'M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
   back: 'M15 6l-6 6 6 6',
 };
-let STEPS = [], brands = [], owners = [], stop = () => {};
+let STEPS = [], brands = [], owners = [], popular = [], stop = () => {};
 
 // Text always goes in as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -132,21 +132,20 @@ async function shrink(f) {
 const loaded = new Promise((r) => (document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true })));
 const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))));
 const idle = () => loaded.then(painted).then(() => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 200))));
-/* The fur record. It is decoration for a mouse or finger: the same years are in the buttons and tables below. */
-// Without a graphics card the fur would freeze the whole page, so those visitors get the page without the record.
+/* The lipstick trail. It is decoration for a mouse or finger: the same years are in the buttons and tables below. */
+// Without a graphics card the fur would freeze the whole page, so those visitors get the page without it.
 let card;
 const canDraw = () => (card ??= (() => { const g = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }); const name = g?.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER) ?? ''; g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g && !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name); })());
-function stage(name, years, onpick) {
-  const spin = el('button', { class: 'btn second spin', type: 'button', hidden: true }, 'Stop spinning'), box = el('div', { class: 'stage' }, spin);
-  let r, at, on = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stage(years, onpick, ready) {
+  const box = el('div', { class: 'stage' }); let r, at;
   box.year = (i) => { at = i; r?.year(i); };
-  box.play = (n, y) => { name = n; years = y; at = undefined; r?.play(n, y); };
-  spin.onclick = () => { on = !on; spin.textContent = on ? 'Stop spinning' : 'Spin'; r.spin(on); };
+  box.play = (y) => { years = y; at = undefined; r?.play(y); };
+  box.alive = (yes) => { if (r) r.alive = yes; };
   if (!canDraw()) { queueMicrotask(() => box.remove()); return box; } // gone before the first paint, so nothing jumps
-  // Text first: the record waits until the page is there and the browser has nothing better to do.
-  idle().then(() => import('/record.js')).then((m) => {
+  // Text first: the trail waits until the page is there and the browser has nothing better to do.
+  idle().then(() => import('/trail.js')).then((m) => {
     if (!box.isConnected) return;
-    r = m.record(); r.mount(box); r.play(name, years); r.onpick = onpick; if (at != null) r.year(at); spin.hidden = !on;
+    r = m.trail(); r.mount(box); r.play(years); r.onpick = onpick; if (at != null) r.year(at); ready?.();
   }).catch((e) => { console.warn('No 3D here:', e.message); box.remove(); });
   return box;
 }
@@ -155,25 +154,27 @@ function stage(name, years, onpick) {
 function home() {
   document.title = 'Bunnyfide';
   const shown = brands.filter((b) => b.years.length);
-  // The brand with the most different promises makes the best first record.
-  const kinds = (b) => new Set(b.years.map((y) => y.step)).size, shelf = [...shown].sort((a, b) => kinds(b) - kinds(a) || b.years.length - a.years.length);
-  const caption = el('p', { class: 'playing', 'aria-live': 'off' }); let disc = 0, timer;
-  const say = (i) => { const b = shelf[disc], y = b.years[i]; caption.replaceChildren(link(`/brand/${b.slug}`, b.name), ` in ${y.year}: ${lower(yearName(y))}`); };
-  const pick = (i) => { halt(); record.year(i); say(i); };
-  const record = stage(shelf[0]?.name ?? 'Soon', shelf[0]?.years ?? [], pick);
-  const halt = () => { clearInterval(timer); timer = null; play.textContent = 'Play the years'; };
-  const play = el('button', { class: 'btn second', type: 'button', onclick: () => {
-    if (timer) return halt();
-    const n = shelf[disc].years.length; let i = 0; record.year(0); say(0); play.textContent = 'Stop';
-    timer = setInterval(() => { if (++i >= n) return halt(); record.year(i); say(i); }, 1100);
-  } }, 'Play the years');
-  const next = el('button', { class: 'btn second', type: 'button', onclick: () => { halt(); disc = (disc + 1) % shelf.length; record.play(shelf[disc].name, shelf[disc].years); say(shelf[disc].years.length - 1); } }, 'Next record');
+  // First one of the three best-known brands in the visitor's country, then the other known ones, then those with the most different promises.
+  const kinds = (b) => new Set(b.years.map((y) => y.step)).size, rest = [...shown].sort((a, b) => kinds(b) - kinds(a) || b.years.length - a.years.length);
+  const known = popular.map((s) => shown.find((b) => b.slug === s)).filter(Boolean); known.unshift(...known.splice(Math.floor(Math.random() * Math.min(3, known.length)), 1));
+  const shelf = [...new Set([...known, ...rest])];
+  const caption = el('p', { class: 'playing', 'aria-live': 'off' }); let turn = 0, timer;
+  const say = (i) => { const b = shelf[turn], y = b.years[i]; caption.replaceChildren(link(`/brand/${b.slug}`, b.name), ` in ${y.year}: ${lower(yearName(y))}`); };
+  const go = (i) => { trail.year(i); say(i); };
+  const halt = () => { clearTimeout(timer); timer = null; trail.alive(false); play.textContent = 'Play the years'; };
+  // One brand after the other, until somebody presses Stop.
+  const run = (i) => { go(i); const end = i === shelf[turn].years.length - 1; timer = setTimeout(() => { if (!end) return run(i + 1); show(turn + 1); timer = setTimeout(() => run(0), 1600); }, end ? 3200 : 1000); };
+  const start = () => { play.textContent = 'Stop'; trail.alive(true); run(0); };
+  const show = (n) => { turn = n % shelf.length; trail.play(shelf[turn].years); say(shelf[turn].years.length - 1); };
+  const trail = stage(shelf[0]?.years ?? [], (i) => { halt(); go(i); }, () => { if (shelf.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) { play.textContent = 'Stop'; trail.alive(true); timer = setTimeout(() => run(0), 1800); } });
+  const play = el('button', { class: 'btn second', type: 'button', onclick: () => (timer ? halt() : start()) }, 'Play the years');
+  const next = el('button', { class: 'btn second', type: 'button', onclick: () => { halt(); show(turn + 1); } }, 'Next brand');
   stop = halt; if (shelf.length) say(shelf[0].years.length - 1);
   main.replaceChildren(
-    el('section', { class: 'hero' }, record,
+    el('section', { class: 'hero' }, trail,
       el('h1', {}, 'What makeup brands promised about animal testing, year by year'),
       el('div', {}, el('p', {}, 'Look up a brand. You get a green, yellow or red light, the exact words it published, and every time those words changed.'), searchBox()),
-      shelf.length ? el('div', { class: 'deck' }, caption, el('div', { class: 'row' }, play, shelf.length > 1 ? next : ''), el('p', { class: 'legend' }, 'Each ring is a year, with the oldest in the middle. Longer fur means a stronger promise. Pale fur is a year we did not see, between copies that say the same. Grey felt means we don’t know.')) : ''),
+      shelf.length ? el('div', { class: 'deck' }, caption, el('div', { class: 'row' }, play, shelf.length > 1 ? next : ''), el('p', { class: 'legend' }, 'Each lipstick is a year, with the newest in front. The further it is twisted up, the stronger the promise. A pale one is a year we did not see, between copies that say the same. A cap means we don’t know.')) : ''),
     shown.length ? palette(shown) : el('p', { class: 'quiet' }, 'The first brands are being researched. Look one up to move it to the front.'));
 }
 function palette(list) {
@@ -213,7 +214,7 @@ async function brandPage(slug) {
     el('div', {}, el('h1', {}, b.name), el('div', { class: 'light' }, pan(b.step), el('div', {}, el('strong', {}, `${LIGHTS[b.light]}${b.step == null ? (b.last ? ' for today' : '') : `: ${lower(STEPS[b.step].name)}`}`), el('span', { class: 'quiet' }, b.step == null ? (b.last ? `Last known, ${month(b.last.ts)}: ${lower(STEPS[b.last.step].name)}` : 'No saved policy we could read') : TREND[b.direction] ?? 'Too little history to call a direction'))), signal(b)),
     b.versions.length ? el('div', {}, el('blockquote', {}, `“${b.versions.at(-1).quotes[0]}”`), el('p', { class: 'quiet small' }, `Its website in ${month(b.versions.at(-1).ts)}. `, out(b.versions.at(-1).link, b.versions.at(-1).live ? 'See the page' : 'See the saved page')))
       : el('p', { class: 'quiet' }, `We found no saved page where ${b.name} states its policy clearly. That tells you about our search. It does not count against the brand.`));
-  const disc = b.versions.length ? stage(b.name, b.years, (i) => lines.pick(i)) : null, lines = disc && timeline(b, disc);
+  const disc = b.versions.length ? stage(b.years, (i) => lines.pick(i)) : null, lines = disc && timeline(b, disc);
   if (disc) top.append(disc);
   main.replaceChildren(link('/', icon('back'), 'All brands'), top, lines ?? '', science(b),
     el('div', { class: 'two' },
@@ -367,6 +368,7 @@ function sourcesPage() {
     p('Everything on this site comes from pages and papers that anyone can open. Each quote links to the place it came from, so you can check it yourself.'),
     h('What brands said in the past'),
     p(out('https://commoncrawl.org/', 'Common Crawl'), ' is a non-profit that has kept copies of websites since 2008. We read old policy pages from its archive. This is where most of the colours come from.'),
+    p(out('https://world.openbeautyfacts.org/', 'Open Beauty Facts'), ' is an open database of beauty products, filled in by volunteers under the ', out('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL licence'), '. We counted which brands have the most products listed per country. The home page starts with one of the top brands in the country your connection comes from. We do not store that country. It has no effect on any colour.'),
     p('Its files are hard to open in a browser, so our links go to the closest copy in the ', out('https://web.archive.org/', 'Wayback Machine'), ', run by the Internet Archive. That copy can be from a slightly different day.'),
     h('What brands say today'),
     p('Once a month we look for the policy on the brand’s own website. We follow the rules each site sets for automated visitors, and we stay away from sites that refuse them. For those brands we only have older copies.'),
@@ -413,7 +415,7 @@ function aiPage() {
 }
 const problem = (text) => main.replaceChildren(el('section', { class: 'wait' }, el('h1', {}, 'This page did not load'), el('p', {}, text), el('button', { class: 'btn', onclick: () => location.reload() }, 'Try again')));
 
-async function load() { const d = await api('brands'); STEPS = d.steps; brands = d.brands; owners = d.owners ?? []; }
+async function load() { const [d, near] = await Promise.all([api('brands'), api('popular').catch(() => [])]); popular = near; STEPS = d.steps; brands = d.brands; owners = d.owners ?? []; }
 async function route() {
   stop(); stop = () => {};
   const m = location.pathname.match(/^\/brand\/([a-z0-9-]+)\/?$/);

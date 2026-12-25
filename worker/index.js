@@ -27,9 +27,9 @@ export async function api(req, env) {
   try {
     if (req.method === 'GET') {
       const kept = /^(brands|reading|brand\/[a-z0-9-]{1,80})$/.test(path);
-      if (!kept && !/^line\/[a-z0-9-]{1,80}$/.test(path)) return reply({ error: 'not_found' }, 404);
+      if (!kept && !/^(popular|line\/[a-z0-9-]{1,80})$/.test(path)) return reply({ error: 'not_found' }, 404);
       // The server knows best. The copy is for when it is off.
-      const r = await origin(env, `/api/${path}`, { headers: visitor }).catch(() => null);
+      const r = await origin(env, `/api/${path}`, { headers: { ...visitor, 'x-country': req.cf?.country ?? '' } }).catch(() => null);
       if (r && r.status < 500) return reply(await r.text(), r.status);
       const saved = kept && (await env.COPY.get(path));
       return saved ? reply(saved) : reply({ error: 'offline' }, 503);

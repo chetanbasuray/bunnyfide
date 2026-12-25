@@ -15,7 +15,7 @@ for (const [year, step, quote] of SAID) db.run('INSERT INTO captures VALUES(?,?,
 
 const app = createApp({ db, ai: {} }); await new Promise((r) => app.listen(0, r));
 const base = `http://localhost:${app.address().port}`, run = promisify(execFile);
-// GitHub's machines have no graphics card, so there the pages are scored without the 3D record. Run this on a normal computer to include it.
+// GitHub's machines have no graphics card, so there the pages are scored without the 3D trail. Run this on a normal computer to include it.
 async function score(path, device) {
   const { stdout } = await run('npx', ['--yes', 'lighthouse@13.9.1', base + path, '--quiet', '--output=json', `--only-categories=${Object.keys(LIMIT)}`, '--chrome-flags=--headless=new', ...(device === 'desktop' ? ['--preset=desktop'] : [])], { maxBuffer: 1e8, timeout: 120_000 });
   const { categories, audits } = JSON.parse(stdout), got = Object.keys(LIMIT).map((k) => Math.round(categories[k].score * 100));
