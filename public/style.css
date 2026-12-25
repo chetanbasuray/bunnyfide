@@ -114,7 +114,7 @@ thead th:first-child { width: 176px; }
 .years button[aria-pressed=true] { outline: 2px solid var(--case-text); outline-offset: 3px; } .years div:has([aria-pressed=true]) { color: var(--case-text); font-weight: 600; }
 .wording { display: grid; grid-template-columns: 176px 1fr; gap: 8px 32px; margin-top: 24px; padding-top: 24px; border-top: 1px solid #ffffff1a; min-height: 168px; align-content: start; }
 .wording .when { font-size: 32px; line-height: 40px; font-weight: 500; font-variant-numeric: tabular-nums; } .wording p { color: var(--case-second); } .wording q { display: block; font-size: 18px; line-height: 28px; color: var(--case-text); quotes: '“' '”'; } .wording q + p { margin-top: 12px; }
-.wording h3 { font-size: 20px; line-height: 28px; margin-bottom: 4px; } .asked { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px 40px; } .asked li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 16px; }
+.wording h3 { font-size: 20px; line-height: 28px; margin-bottom: 4px; } .asked { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 40px; } .asked li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 16px; }
 .asked .pan { width: 32px; height: 32px; } .pan.plain { background: #ffffff14; box-shadow: none; } .pan.plain svg { stroke: var(--case-second); filter: none; }
 .asked h4 { font-size: 16px; line-height: 24px; font-weight: 500; } .asked .yes { color: var(--case-text); } .asked b { font-weight: 500; color: var(--case-second); } .asked q { font-size: 16px; line-height: 24px; margin-top: 4px; color: var(--case-second); overflow-wrap: anywhere; } .asked q + p, .asked .yes + p { margin-top: 4px; }
 .wording .next { margin-top: 20px; color: var(--case-text); } .whylink { white-space: nowrap; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -143,6 +143,6 @@ thead th:first-child { width: 176px; }
   .case { padding: 16px; border-radius: 20px; margin: 0 -4px; }
   .tray, .tray tbody, .tray tr { display: block; } .tray thead { display: none; } .tray tr { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 3px; margin-bottom: 12px; } .tray th[scope=row] { grid-column: 1 / -1; width: auto; } .tray td { display: block; } .tray .pan { height: 26px; border-radius: 4px; }
   .pair { grid-template-columns: 1fr; }
-  .years { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } .years button.pan { height: 56px; } .wording { grid-template-columns: 1fr; }
+  .years { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); } .years button.pan { height: 56px; } .wording, .asked { grid-template-columns: 1fr; }
   .foot { flex-direction: column; }
 }

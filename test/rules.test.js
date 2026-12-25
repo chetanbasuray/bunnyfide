@@ -15,6 +15,14 @@ test('colour table', () => {
   assert.equal(stepOf({ stance: 'unclear' }), null);
 });
 
+test('another page saying less is not called a weaker promise', () => {
+  const v = (ts, step, page) => ({ ts, step, page }), one = (...x) => history(x), c = (h) => h.changes.map((x) => x.sure);
+  assert.deepEqual(c(one(v('20200101', 4, 'about'), v('20240101', 2, 'ethics'))), [false]); assert.equal(one(v('20200101', 4, 'about'), v('20240101', 2, 'ethics')).direction, 'unclear');
+  assert.deepEqual(c(one(v('20200101', 4, 'about'), v('20240101', 2, 'about'))), [true]);
+  assert.deepEqual(c(one(v('20200101', 0, 'old'), v('20240101', 2, 'new'))), [true], 'from testing to not testing counts on any page');
+  assert.deepEqual(c(one(v('20200101', 2, 'us'), v('20200601', 0, 'uk'))), [false]);
+});
+
 test('the four questions say which one decided the colour', () => {
   const no = { stance: 'no_tests', stance_quote: 'We do not test.' };
   assert.deepEqual(asked({ stance: 'tests', stance_quote: 'We test.' }), { by: 0, answers: [{ yes: false, quote: 'We test.' }] });

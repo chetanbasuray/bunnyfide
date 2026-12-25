@@ -43,7 +43,11 @@ export function settle(versions) {
   return { kept, mentions };
 }
 
-// versions: [{ts, step}] with checked steps only, mentions already set aside.
+// Two pages can differ without the promise having changed. "Weaker" is only said when the same page changed.
+// "Stronger" also counts when the brand went from testing, or hoping to stop, to saying that it does not test.
+const sure = (a, b) => a.page === b.page || (b.step > a.step && a.step <= 1);
+
+// versions: [{ts, step, page}] with checked steps only, mentions already set aside.
 // A year without a full policy can still be likely: the copies before and after say the same, or a short line that year still says it.
 // Such a year gets "like", drawn softer. It is never the light of today.
 export function history(versions, now = new Date(), mentions = []) {
@@ -53,7 +57,7 @@ export function history(versions, now = new Date(), mentions = []) {
   const stale = thisYear * 12 + now.getUTCMonth() + 1 - months(last.ts) > FRESH;
   const before = v.filter((x) => months(last.ts) - months(x.ts) >= 36).at(-1);
   let direction = null;
-  if (before) direction = last.step > before.step ? 'improving' : last.step < before.step ? 'slipping' : 'steady';
+  if (before) direction = last.step === before.step ? 'steady' : !sure(before, last) ? 'unclear' : last.step > before.step ? 'improving' : 'slipping';
   const stuck = last.step === 1 && !!before && v.filter((x) => months(x.ts) >= months(before.ts)).every((x) => x.step === 1);
   const years = [];
   for (let y = yearOf(v[0].ts); y <= thisYear; y++) {
@@ -66,6 +70,6 @@ export function history(versions, now = new Date(), mentions = []) {
     if (a === b) Object.assign(y, { like: a, why: 'between' });
     else if (b == null && mentions.some((m) => yearOf(m.ts) === y.year)) Object.assign(y, { like: a, why: 'mention' });
   });
-  const changes = v.slice(1).flatMap((x, i) => (x.step === v[i].step ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step }]));
+  const changes = v.slice(1).flatMap((x, i) => (x.step === v[i].step ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step, sure: sure(v[i], x) }]));
   return { light: stale ? 'grey' : STEPS[last.step].light, step: stale ? null : last.step, direction: stale ? null : stuck ? 'stuck' : direction, years, changes, last: { ts: last.ts, step: last.step } };
 }

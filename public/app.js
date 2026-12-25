@@ -195,15 +195,17 @@ function palette(list) {
 }
 
 /* Brand */
-const TREND = { improving: 'Better than three years earlier', slipping: 'Weaker than three years earlier', steady: 'The same as three years earlier', stuck: 'Has hoped to stop for three years or more, and has not said it stopped' };
+const TREND = { unclear: 'We read a different page three years earlier, so we can’t say if the promise changed', improving: 'Better than three years earlier', slipping: 'Weaker than three years earlier', steady: 'The same as three years earlier', stuck: 'Has hoped to stop for three years or more, and has not said it stopped' };
 function story(b) {
-  const c = b.changes, last = b.versions.at(-1);
-  if (!c.length) return `In every saved page we could read, from ${yr(b.versions[0].ts)} to ${yr(last.ts)}, the promise stayed the same.`;
+  const c = b.changes.filter((x) => x.sure), other = b.changes.length - c.length, last = b.versions.at(-1);
+  if (!b.changes.length) return `In every saved page we could read, from ${yr(b.versions[0].ts)} to ${yr(last.ts)}, the promise stayed the same.`;
+  if (!c.length) return 'We read different pages over the years, and they do not say the same. That does not show that the promise itself changed.';
+  const more = !other ? '' : ` ${other === 1 ? 'One other difference comes' : `${other} other differences come`} from reading a different page, so we don’t count ${other === 1 ? 'it' : 'them'}.`;
   const up = c.filter((x) => x.better).length, down = c.length - up;
   const at = (ts) => b.versions.find((v) => v.ts === ts);
-  if (up && !down) return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and never weaker. ${b.name} deserves credit for that.`;
-  if (down && !up) return `The promise got weaker ${down === 1 ? `once, between ${month(c[0].from)} and ${month(c[0].to)}` : `${down} times`}.`;
-  return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and weaker ${down === 1 ? 'once' : `${down} times`}. It started at “${lower(STEPS[at(b.versions[0].ts).step].name)}” and ends at “${lower(STEPS[last.step].name)}”.`;
+  if (up && !down) return `The promise got stronger ${up === 1 ? 'once' : `${up} times`}${other ? `.${more}` : ` and never weaker. ${b.name} deserves credit for that.`}`;
+  if (down && !up) return `The promise got weaker ${down === 1 ? `once, between ${month(c[0].from)} and ${month(c[0].to)}` : `${down} times`}.${more}`;
+  return `The promise got stronger ${up === 1 ? 'once' : `${up} times`} and weaker ${down === 1 ? 'once' : `${down} times`}. It started at “${lower(STEPS[at(b.versions[0].ts).step].name)}” and ends at “${lower(STEPS[last.step].name)}”.${more}`;
 }
 async function brandPage(slug) {
   let b;
@@ -300,9 +302,9 @@ function timeline(b, disc) {
 }
 function changes(b) {
   const at = (ts) => b.versions.find((v) => v.ts === ts), said = (v) => v.quotes.map((q) => `“${q}”`).join(' ');
-  return el('section', {}, el('h2', {}, 'When the words changed'), el('p', { class: 'quiet' }, story(b)), b.changes.map((c) => {
+  return el('section', {}, el('h2', {}, 'How the words differ'), el('p', { class: 'quiet' }, story(b)), b.changes.map((c) => {
     const x = at(c.from), y = at(c.to);
-    return el('div', { class: 'change' }, el('h3', {}, pan(x.step), pan(y.step), `${c.better ? 'Stronger' : 'Weaker'} by ${month(c.to)}`),
+    return el('div', { class: 'change' }, el('h3', {}, pan(x.step), pan(y.step), c.sure ? `${c.better ? 'Stronger' : 'Weaker'} by ${month(c.to)}` : `A different page says ${c.better ? 'more' : 'less'}, ${month(c.to)}`),
       el('dl', {}, el('dt', {}, yr(x.ts)), el('dd', {}, said(x), ' ', out(x.link, 'saved page')), el('dt', {}, yr(y.ts)), el('dd', {}, said(y), ' ', out(y.link, 'saved page'))));
   }));
 }
@@ -386,13 +388,14 @@ function sourcesPage() {
     p('Everything on this site comes from pages and papers that anyone can open. Each quote links to the place it came from, so you can check it yourself.'),
     h('What brands said in the past'),
     p(out('https://commoncrawl.org/', 'Common Crawl'), ' is a non-profit that has kept copies of websites since 2008. We read old policy pages from its archive. This is where most of the colours come from.'),
-    p(out('https://world.openbeautyfacts.org/', 'Open Beauty Facts'), ' is an open database of beauty products, filled in by volunteers under the ', out('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL licence'), '. We counted which brands have the most products listed per country. The home page starts with one of the top brands in the country your connection comes from. We do not store that country. It has no effect on any colour.'),
     p('Its files are hard to open in a browser, so our links go to the closest copy in the ', out('https://web.archive.org/', 'Wayback Machine'), ', run by the Internet Archive. That copy can be from a slightly different day.'),
     h('What brands say today'),
     p('Once a month we look for the policy on the brand’s own website. We follow the rules each site sets for automated visitors, and we stay away from sites that refuse them. For those brands we only have older copies.'),
     h('What scientists published'),
     p(out('https://europepmc.org/', 'Europe PMC'), ' is a free library of life science papers. We use it to find papers with a company author, and papers by others that mention a brand and animal testing. For company papers we read the summary, not the full text.'),
     p(out('https://pmc.ncbi.nlm.nih.gov/', 'PubMed Central'), ', from the US National Library of Medicine, gives us the full text of open papers by independent scientists.'),
+    h('Which brand you see first'),
+    p(out('https://world.openbeautyfacts.org/', 'Open Beauty Facts'), ' is an open database of beauty products, filled in by volunteers under the ', out('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL licence'), '. We counted which brands have the most products listed per country. The home page starts with one of the top brands in the country your connection comes from. We do not store that country. It has no effect on any colour.'),
     h('Who owns which brand'),
     p('We show an owner only when we have a page that names the brand. We use the company’s own list of brands where we can.'),
     el('ul', {}, owners.map((o) => el('li', {}, `${o.name}: `, out(o.url, new URL(o.url).hostname.replace(/^www\./, ''))))),
