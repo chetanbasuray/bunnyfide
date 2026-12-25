@@ -17,7 +17,7 @@ export function surt(url) {
   return `${host.toLowerCase().replace(/:\d+$/, '').replace(/^www\d*\./, '').split('.').reverse().join(',')})${p}`;
 }
 
-export function createArchive({ fetch = globalThis.fetch, gap = 1000, waits = [10_000, 60_000, 180_000], cool = 600_000 } = {}) {
+export function createArchive({ fetch = globalThis.fetch, now = Date.now, gap = 1000, waits = [10_000, 60_000, 180_000], cool = 600_000 } = {}) {
   let chain = Promise.resolve(), last = 0;
   async function once(url, range) {
     for (let i = 0; ; i++) {
@@ -40,6 +40,7 @@ export function createArchive({ fetch = globalThis.fetch, gap = 1000, waits = [1
   }
   const get = (url, range) => (chain = chain.catch(() => {}).then(() => once(url, range)));
 
+  let list = null, listed = 0;
   const sizes = new Map(), firsts = new Map(); // where the halving has been, shared by all brands
   const keyOf = (line) => line.slice(0, line.indexOf(' '));
   async function firstKey(file, n) {
@@ -64,9 +65,12 @@ export function createArchive({ fetch = globalThis.fetch, gap = 1000, waits = [1
     return lines.filter((l, i) => keyOf(l) <= hi && (i + 1 >= lines.length || keyOf(lines[i + 1]) >= lo));
   }
   return {
-    // Newest first.
+    // Newest first. It grows once a month, so we ask once a day, and an old list will do when the service is down.
     async crawls() {
-      return JSON.parse((await get(LIST)).body).map(({ id }) => {
+      if (list && now() - listed < 864e5) return list;
+      const r = await get(LIST).catch((e) => { if (!list) throw e; });
+      listed = now(); if (!r) return list ?? [];
+      return list = JSON.parse(r.body).map(({ id }) => {
         const [, y, w] = id.match(/^CC-MAIN-(\d{4})-(\d\d)$/) ?? [];
         return { id, half: y ? y + (Number(w) > 26 ? 'b' : 'a') : null };
       });

@@ -77,3 +77,10 @@ test('a rate limit means a long rest', async () => {
   assert.deepEqual(await a.crawls(), []);
   assert.ok(Date.now() - t >= 55);
 });
+
+test('the list of crawls is asked once a day, and an old one is used when the service is down', async () => {
+  let up = true, asked = 0, time = 1e12;
+  const a = createArchive({ gap: 0, waits: [], now: () => time, fetch: async () => { asked++; if (!up) throw new TypeError('down'); return new Response('[{"id":"CC-MAIN-2020-50"}]'); } });
+  const first = await a.crawls(); await a.crawls(); assert.equal(asked, 1);
+  up = false; time += 2 * 864e5; assert.deepEqual(await a.crawls(), first); assert.equal(asked, 2);
+});

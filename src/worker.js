@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openDb, today } from './db.js';
 import { createAI, BudgetError } from './ai.js';
-import { createArchive } from './archive.js';
+import { createArchive, ArchiveError } from './archive.js';
 import { createWeb } from './evidence.js';
 import { researchBrand } from './research.js';
 import { createLibrary, findPapers } from './papers.js';
@@ -48,9 +48,10 @@ for (;;) {
       await sleep(10 * 60_000); continue;
     }
     // Try again later and let other brands go first. Stored pages are not read twice.
-    const tries = brand.tries + 1;
+    // An archive that is down says nothing about the brand, so that never counts as failed.
+    const tries = brand.tries + 1, over = tries >= 6 && !(e instanceof ArchiveError);
     log(`${brand.slug}: ${e.message}, try ${tries}`);
-    db.set(brand.slug, { status: tries >= 6 ? 'failed' : 'queued', progress: null, tries: tries >= 6 ? 0 : tries, researched_at: Date.now(), retry_at: Date.now() + tries * 15 * 60_000 });
+    db.set(brand.slug, { status: over ? 'failed' : 'queued', progress: null, tries: over ? 0 : tries, researched_at: Date.now(), retry_at: Date.now() + Math.min(tries, 8) * 15 * 60_000 });
   }
 }
 db.close();
