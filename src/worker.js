@@ -26,8 +26,8 @@ for (;;) {
   if (due) {
     try {
       log(`${due.slug}: papers and today's page`);
+      if (due.published) await readToday({ brand: due, db, ai }); // first, so a library that is down does not hold it up
       await findPapers({ brand: due, db, ai, library, log });
-      if (due.published) await readToday({ brand: due, db, ai });
       db.set(due.slug, { checked_at: Date.now(), ...(due.published && { published: Date.now() }) });
     } catch (e) {
       log(`${due.slug}: ${e.message}`);

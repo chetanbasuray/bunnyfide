@@ -235,7 +235,7 @@ function signal({ science: { lab } }) {
   if (!lab) return '';
   const span = lab.from === lab.to ? `in ${lab.from}` : `from ${lab.from} to ${lab.to}`;
   return el('div', { class: 'light' }, el('span', { class: 'count', 'aria-hidden': 'true' }, lab.total),
-    el('div', {}, el('strong', {}, lab.total ? `${papers(lab.total)} with animal tests` : 'No papers with animal tests found'), el('span', { class: 'quiet' }, lab.total ? `With a ${lab.name} author, ${span}. ` : `We looked for papers with a ${lab.name} author since 2008. `, el('a', { href: '#science', onclick: (e) => { e.preventDefault(); document.getElementById('science').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } }, 'See what scientists published'))));
+    el('div', {}, el('strong', {}, lab.total ? `${papers(lab.total)} with animal tests` : 'No papers with animal tests found'), el('span', { class: 'quiet' }, lab.total ? `With an author from ${lab.name}, ${span}. ` : `We looked for papers with an author from ${lab.name} since 2008. `, el('a', { href: '#science', onclick: (e) => { e.preventDefault(); document.getElementById('science').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } }, 'See what scientists published'))));
 }
 function science({ name, science: { lab, others } }) {
   if (!lab && !others.length) return '';
