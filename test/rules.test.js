@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asked, stepOf, settle, history as at } from '../src/rules.js';
+import { agree, aboutOthers, asked, stepOf, settle, history as at } from '../src/rules.js';
 
 const history = (v, now = '2024-06-01') => at(v, new Date(now));
 
@@ -15,11 +15,30 @@ test('colour table', () => {
   assert.equal(stepOf({ stance: 'unclear' }), null);
 });
 
+test('one sentence gives one answer on every copy that has it', () => {
+  const ours = 'We do not test on animals and never ask others to do so on our behalf.', none = { stance: 'no_tests', stance_quote: ours, legal_exception: false, legal_quote: '', covers_others: false, others_quote: '', certifier: '', certifier_quote: '' };
+  const steps = (...c) => agree(c.map(([facts, passages]) => ({ facts: { ...none, ...facts }, passages }))).map(stepOf);
+  const law = 'We do NOT test our products on animals except where governments or laws require it.', pharma = 'If there is no alternative method available, the pharmaceuticals industry still has to test on animals by law.';
+  assert.deepEqual(steps([{ covers_others: true, others_quote: ours }, ours], [{}, `Hello. ${ours}`], [{}, 'We do not test on animals.']), [4, 4, 3], 'a missed sentence counts, a sentence that is gone does not');
+  assert.deepEqual(steps([{ stance: 'tests', stance_quote: law, legal_exception: true, legal_quote: law }, law]), [2], 'an exception for the law is never red');
+  assert.deepEqual(steps([{ stance: 'tests', stance_quote: 'As a last resort we must test on animals.', legal_exception: true, legal_quote: law }, law]), [0]);
+  assert.deepEqual(steps([{ legal_exception: true, legal_quote: pharma }, pharma]), [3], 'a law for another industry is not this brand');
+  for (const q of [ours, 'We do not test our products or ingredients on animals.', 'Nor do our suppliers.']) assert.ok(aboutOthers(q), q);
+  for (const q of ['Our products are vegan, cruelty-free and developed with effective ingredients.', 'Never tested on animals and contain no animal ingredients.']) assert.ok(!aboutOthers(q), q);
+});
+
+test('a full promise on a newer page replaces an old one after two years', () => {
+  const v = (ts, step, page) => ({ ts, step, page });
+  assert.deepEqual(settle([v('20230101', 2, 'policy'), v('20260101', 4, 'faq')]).kept.map((x) => x.step), [2, 4]);
+  assert.deepEqual(settle([v('20250101', 2, 'policy'), v('20260101', 4, 'faq')]).kept.map((x) => x.step), [2]);
+});
+
 test('another page saying less is not called a weaker promise', () => {
   const v = (ts, step, page) => ({ ts, step, page }), one = (...x) => history(x), c = (h) => h.changes.map((x) => x.sure);
   assert.deepEqual(c(one(v('20200101', 4, 'about'), v('20240101', 2, 'ethics'))), [false]); assert.equal(one(v('20200101', 4, 'about'), v('20240101', 2, 'ethics')).direction, 'unclear');
   assert.deepEqual(c(one(v('20200101', 4, 'about'), v('20240101', 2, 'about'))), [true]);
   assert.deepEqual(c(one(v('20200101', 0, 'old'), v('20240101', 2, 'new'))), [true], 'from testing to not testing counts on any page');
+  assert.deepEqual(c(one(v('20200101', 5, 'faq'), v('20240101', 4, 'faq'))), [], 'not naming the certifier is not a weaker promise');
   assert.deepEqual(c(one(v('20200101', 2, 'us'), v('20200601', 0, 'uk'))), [false]);
 });
 

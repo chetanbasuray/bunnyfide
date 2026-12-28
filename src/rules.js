@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { onPage } from './archive.js';
+
 // The colour table. Models only report facts; this file alone turns them into a light.
 export const STEPS = [
   { light: 'red', name: 'Says it tests', says: 'The policy says it tests on animals or pays others to' },
@@ -16,6 +19,38 @@ export function stepOf(f) {
   if (!f.covers_others) return 3;
   return f.certifier ? 5 : 4;
 }
+
+const RULED = JSON.parse(readFileSync(new URL('./rulings.json', import.meta.url)));
+const FIELDS = [['legal_exception', 'legal_quote'], ['covers_others', 'others_quote'], ['certifier', 'certifier_quote']];
+
+// "Never tested on animals and made with good ingredients" says nothing about who tests the ingredients.
+export const aboutOthers = (quote) => {
+  const q = quote.replace(/animal[- ](derived )?ingredients/gi, '');
+  return /behalf|\bfor us\b|\b(others|anyone|any ?one else|third.part|suppliers?|vendors?|manufacturers?|commission|contract out|order|subcontract|through|directly or indirectly)\b/i.test(q)
+    || /test\w*[^.]{0,90}\b(ingredients?|raw materials?|components|materials)\b|\b(ingredients?|raw materials?|materials)\b[^.]{0,60}\btest/i.test(q);
+};
+
+// Each copy was read on its own, so the same sentence could count in one year and be missed in the next.
+// Here a brand's copies are read together: a sentence gives the same answer on every copy that has it.
+export function agree(copies) {
+  const facts = copies.map(({ facts: f }) => {
+    f = { ...f };
+    if (f.stance === 'tests' && f.legal_exception && f.stance_quote === f.legal_quote) f.stance = 'no_tests'; // "we do not test, except where the law requires it"
+    for (const [k, q] of FIELDS) if (f[k] && RULED.no[k].some((x) => onPage(x, f[q]))) f[k] = k === 'certifier' ? '' : false;
+    if (f.covers_others && f.others_quote === f.stance_quote && !aboutOthers(f.others_quote)) f.covers_others = false;
+    return f;
+  });
+  for (const [k, q] of FIELDS) {
+    const known = new Map([...(RULED.yes[k] ?? []).map((x) => [x, true]), ...facts.filter((f) => f[k] && f[q]?.length >= 20).map((f) => [f[q], f[k]])]);
+    facts.forEach((f, i) => {
+      if (f.stance !== 'no_tests' || f[k]) return;
+      const hit = [...known].find(([x]) => onPage(x, copies[i].passages));
+      if (hit) [f[q], f[k]] = hit;
+    });
+  }
+  return facts;
+}
+
 // The same table as four questions, for the page. "by" is the question that decided the colour.
 export function asked(f) {
   const a = (yes, quote) => ({ yes: !!yes, quote: (yes && quote) || null });
@@ -32,12 +67,13 @@ const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
 const FRESH = 24;
 
 // An "About us" page that only says "we never test" is silent on suppliers and on the law, but the policy page may still say more.
-// So silence on another page is a mention. It never counts as a weaker promise, and never as an exception that was dropped.
+// So silence on another page is a mention, except a full promise (step 4) that is over two years newer: then the old page has had its day.
+// A mention never counts as a weaker promise, and never as an exception that was dropped.
 export function settle(versions) {
   const kept = [], mentions = [];
   for (const x of [...versions].sort((a, b) => a.ts.localeCompare(b.ts))) {
     const before = kept.at(-1);
-    const silent = (x.step === 3 || x.step === 4) && before && x.page !== before.page && (before.step > x.step || before.step === 2);
+    const silent = (x.step === 3 || (x.step === 4 && months(x.ts) - months(before?.ts ?? x.ts) <= FRESH)) && before && x.page !== before.page && (before.step > x.step || before.step === 2);
     (silent ? mentions : kept).push(x);
   }
   return { kept, mentions };
@@ -46,6 +82,9 @@ export function settle(versions) {
 // Two pages can differ without the promise having changed. "Weaker" is only said when the same page changed.
 // "Stronger" also counts when the brand went from testing, or hoping to stop, to saying that it does not test.
 const sure = (a, b) => a.page === b.page || (b.step > a.step && a.step <= 1);
+
+// A page that no longer names its certifier still makes the same promise.
+const same = (a, b) => a.step === b.step || (a.step === 5 && b.step === 4);
 
 // versions: [{ts, step, page}] with checked steps only, mentions already set aside.
 // A year without a full policy can still be likely: the copies before and after say the same, or a short line that year still says it.
@@ -57,7 +96,7 @@ export function history(versions, now = new Date(), mentions = []) {
   const stale = thisYear * 12 + now.getUTCMonth() + 1 - months(last.ts) > FRESH;
   const before = v.filter((x) => months(last.ts) - months(x.ts) >= 36).at(-1);
   let direction = null;
-  if (before) direction = last.step === before.step ? 'steady' : !sure(before, last) ? 'unclear' : last.step > before.step ? 'improving' : 'slipping';
+  if (before) direction = same(before, last) ? 'steady' : !sure(before, last) ? 'unclear' : last.step > before.step ? 'improving' : 'slipping';
   const stuck = last.step === 1 && !!before && v.filter((x) => months(x.ts) >= months(before.ts)).every((x) => x.step === 1);
   const years = [];
   for (let y = yearOf(v[0].ts); y <= thisYear; y++) {
@@ -70,6 +109,6 @@ export function history(versions, now = new Date(), mentions = []) {
     if (a === b) Object.assign(y, { like: a, why: 'between' });
     else if (b == null && mentions.some((m) => yearOf(m.ts) === y.year)) Object.assign(y, { like: a, why: 'mention' });
   });
-  const changes = v.slice(1).flatMap((x, i) => (x.step === v[i].step ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step, sure: sure(v[i], x) }]));
+  const changes = v.slice(1).flatMap((x, i) => (same(v[i], x) ? [] : [{ from: v[i].ts, to: x.ts, better: x.step > v[i].step, sure: sure(v[i], x) }]));
   return { light: stale ? 'grey' : STEPS[last.step].light, step: stale ? null : last.step, direction: stale ? null : stuck ? 'stuck' : direction, years, changes, last: { ts: last.ts, step: last.step } };
 }

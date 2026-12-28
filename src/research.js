@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { passages, textOf, onPage, surt, SKIP } from './archive.js';
-import { stepOf } from './rules.js';
+import { aboutOthers, stepOf } from './rules.js';
 import { verdict } from './ai.js';
 import { findEvidence } from './evidence.js';
 
@@ -47,7 +47,7 @@ export async function readPolicy(ai, text) {
   // Never show a brand as worse than its page: a low step needs the whole text to agree.
   if (f.stance !== 'no_tests' && (await ai.decide('research', CHECK.no_tests.replace('this quote', 'any part of this text'), text)) >= 0.5) doubts.push('stance: may be better');
   // The larger model sometimes misses that the same sentence also covers ingredients or others.
-  if (f.stance === 'no_tests' && !f.covers_others && /ingredient|raw material|supplier|on our behalf|for us\b/i.test(f.stance_quote)) Object.assign(f, { covers_others: true, others_quote: f.stance_quote });
+  if (f.stance === 'no_tests' && !f.covers_others && aboutOthers(f.stance_quote)) Object.assign(f, { covers_others: true, others_quote: f.stance_quote });
   if (/\b(most|many|some|majority)\b[^.]*\b(ingredients|materials|suppliers)\b/i.test(f.others_quote)) f.covers_others = false; // "most are not tested" is not a full promise
   for (const [field, quote, q] of [['legal_exception', f.legal_quote, CHECK.legal], ['covers_others', f.others_quote, CHECK.others]]) {
     if (!f[field]) continue;

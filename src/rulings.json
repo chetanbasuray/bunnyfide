@@ -1,0 +1,42 @@
+{
+  "about": "Fixed answers for sentences that the model answered wrongly, or differently on different dates. They count the same for every brand.",
+  "no": {
+    "legal_exception": [
+      "the pharmaceuticals industry still has to test on animals by law",
+      "in accordance with applicable European regulations",
+      "the Chinese government requires animal testing of products not made in China before",
+      "will not be subject to animal testing by the Chinese authorities",
+      "we strictly follow local rules and laws",
+      "outside of the cosmetics category"
+    ],
+    "covers_others": [
+      "at some point historically, been cleared for human use, by animal testing",
+      "the European Union has also banned the sale and use of ingredients",
+      "undergo extensive testing to ensure they are safe and effective, while also remaining cruelty-free",
+      "or endorse such practices",
+      "without animal testing, and our ingredients have been selected",
+      "contain organic ingredients",
+      "animal-derived ingredients are banned except",
+      "COVERGIRL is the largest makeup brand ever",
+      "checks for animal testing down to ingredient manufacturer level of the supply chain"
+    ],
+    "certifier": [
+      "vegan certification",
+      "certified by the Vegan society",
+      "certified by Vegan Action",
+      "PETA certified vegan.",
+      "signed up to an international agreement with One Voice",
+      "working for regulatory change",
+      "our campaign partners",
+      "are finally celebrating the end to animal testing",
+      "for one brand already",
+      "Herbal Essences is our first global brand",
+      "certifying its products as cruelty-f",
+      "The Leaping Bunny cruelty free certification is considered",
+      "our brand Innisfree joined"
+    ]
+  },
+  "yes": {
+    "covers_others": ["we have never tested our products on animals, do not ask third parties to do so"]
+  }
+}
