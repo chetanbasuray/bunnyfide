@@ -19,7 +19,7 @@ function readAll(db, slug) {
   return copies.map((c, i) => {
     const f = facts[i];
     const quotes = [f.stance_quote, f.legal_exception && f.legal_quote, f.covers_others && f.others_quote, f.certifier && f.certifier_quote].filter(Boolean);
-    return { ts: c.ts, step: stepOf(f), page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url, c.warc), live: c.warc === 'live', certifier: f.certifier || null, why: asked(f), quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
+    return { ts: c.ts, step: stepOf(f), approved: !!f.approved, page: surt(c.url).replace(/\?.*/, ''), link: link(c.ts, c.url, c.warc), live: c.warc === 'live', certifier: f.certifier || null, why: asked(f), quotes: quotes.filter((q, i) => !quotes.some((o, j) => j !== i && o.includes(q) && (o !== q || j < i))) };
   });
 }
 

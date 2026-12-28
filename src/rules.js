@@ -54,6 +54,13 @@ export function agree(copies) {
       if (hit) [f[q], f[k]] = hit[1];
     });
   }
+  // Leaping Bunny only approves a brand whose suppliers do not test either (leapingbunny.org, The Standard). So its approval answers that question too.
+  const bunny = (q) => /leaping bunny|cruelty free international/i.test(q), approvals = [...new Set(facts.filter((f) => f.certifier && bunny(f.certifier_quote)).map((f) => f.certifier_quote))];
+  facts.forEach((f, i) => {
+    if (f.stance !== 'no_tests' || f.covers_others) return;
+    const q = f.certifier && bunny(f.certifier_quote) ? f.certifier_quote : approvals.find((x) => onPage(x, copies[i].passages));
+    if (q) Object.assign(f, { approved: true, covers_others: true, others_quote: q, certifier: f.certifier || 'Leaping Bunny', certifier_quote: f.certifier ? f.certifier_quote : q });
+  });
   return facts;
 }
 
@@ -91,9 +98,9 @@ export function settle(versions) {
 const sure = (a, b) => a.page === b.page || (b.step > a.step && a.step <= 1);
 
 // A page that no longer names its certifier still makes the same promise.
-const same = (a, b) => a.step === b.step || (a.step === 5 && b.step === 4);
+const same = (a, b) => a.step === b.step || (a.step === 5 && (b.step === 4 || (b.step === 3 && a.approved)));
 
-// versions: [{ts, step, page}] with checked steps only, mentions already set aside.
+// versions: [{ts, step, page, approved}] with checked steps only, mentions already set aside.
 // A year without a full policy can still be likely: the copies before and after say the same, or a short line that year still says it.
 // Such a year gets "like", drawn softer. It is never the light of today.
 export function history(versions, now = new Date(), mentions = []) {

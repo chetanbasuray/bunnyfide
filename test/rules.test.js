@@ -27,6 +27,13 @@ test('one sentence gives one answer on every copy that has it', () => {
   for (const q of ['Our products are vegan, cruelty-free and developed with effective ingredients.', 'Never tested on animals and contain no animal ingredients.']) assert.ok(!aboutOthers(q), q);
 });
 
+test('a Leaping Bunny approval covers suppliers, a PETA one does not', () => {
+  const f = (certifier, certifier_quote, more) => ({ passages: certifier_quote, facts: { stance: 'no_tests', stance_quote: 'We never test on animals.', legal_exception: false, legal_quote: '', covers_others: false, others_quote: '', certifier, certifier_quote, ...more } });
+  assert.deepEqual(agree([f('Leaping Bunny', 'We are Leaping Bunny certified.')]).map(stepOf), [5]);
+  assert.deepEqual(agree([f('PETA', 'We are certified by PETA.')]).map(stepOf), [3]);
+  const law = 'except where required by law in some countries'; assert.deepEqual(agree([f('Leaping Bunny', 'We are Leaping Bunny certified.', { legal_exception: true, legal_quote: law })]).map(stepOf), [2]);
+});
+
 test('plain words need no second look', () => {
   const f = (others_quote, doubts = ['covers_others: unsure']) => clear({ stance_quote: 'We do not test on animals.', others_quote, doubts });
   assert.ok(f('nor do we ask others to test on our behalf')); assert.ok(f('or commission any outside facility to conduct tests that involve the use of animals'));
@@ -46,6 +53,7 @@ test('another page saying less is not called a weaker promise', () => {
   assert.deepEqual(c(one(v('20200101', 4, 'about'), v('20240101', 2, 'about'))), [true]);
   assert.deepEqual(c(one(v('20200101', 0, 'old'), v('20240101', 2, 'new'))), [true], 'from testing to not testing counts on any page');
   assert.deepEqual(c(one(v('20200101', 5, 'faq'), v('20240101', 4, 'faq'))), [], 'not naming the certifier is not a weaker promise');
+  assert.deepEqual(c(one({ ...v('20200101', 5, 'faq'), approved: true }, v('20240101', 3, 'faq'))), [], 'the same when only the approval covered suppliers');
   assert.deepEqual(c(one(v('20200101', 2, 'us'), v('20200601', 0, 'uk'))), [false]);
 });
 

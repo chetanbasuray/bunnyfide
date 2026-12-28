@@ -59,6 +59,7 @@ Open http://localhost:8080. The first brand takes about half an hour, because mo
 
 - We read what companies publish. We cannot see what happens in a laboratory.
 - The darkest green means the policy names a certifier. We have not asked the certifier.
+- A Leaping Bunny approval counts as covering suppliers, because its standard requires that.
 - An empty year means we found no readable copy. It does not mean the page was deleted.
 - We have not measured how often the AI misreads a page. Open the saved page before you rely on a colour.
 - Journalism about a single brand needs a Tavily key. Without one you see the general reading list only.
