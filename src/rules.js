@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { onPage } from './archive.js';
+import { flat, onPage } from './archive.js';
 
 // The colour table. Models only report facts; this file alone turns them into a light.
 export const STEPS = [
@@ -30,6 +30,10 @@ export const aboutOthers = (quote) => {
     || /test\w*[^.]{0,90}\b(ingredients?|raw materials?|components|materials)\b|\b(ingredients?|raw materials?|materials)\b[^.]{0,60}\btest/i.test(q);
 };
 
+// The model was sometimes unsure about plain words like "nor do we ask others to test on our behalf". Those need no second look.
+const PLAIN = /(\b(not|nor|never|no|or)\b|n[’']t\b).*\b(ask|commission|order|pay|authori[sz]ation|contract out|third part(y|ies)|behalf|anyone else|suppliers)\b/i;
+export const clear = (f) => RULED.clear.some((x) => onPage(x, f.stance_quote) || onPage(x, f.others_quote)) || (f.doubts?.join() === 'covers_others: unsure' && PLAIN.test(f.others_quote));
+
 // Each copy was read on its own, so the same sentence could count in one year and be missed in the next.
 // Here a brand's copies are read together: a sentence gives the same answer on every copy that has it.
 export function agree(copies) {
@@ -40,12 +44,14 @@ export function agree(copies) {
     if (f.covers_others && f.others_quote === f.stance_quote && !aboutOthers(f.others_quote)) f.covers_others = false;
     return f;
   });
+  const texts = []; // flattened once per copy, because the list page reads every brand
   for (const [k, q] of FIELDS) {
-    const known = new Map([...(RULED.yes[k] ?? []).map((x) => [x, true]), ...facts.filter((f) => f[k] && f[q]?.length >= 20).map((f) => [f[q], f[k]])]);
+    const known = [...new Map([...(RULED.yes[k] ?? []).map((x) => [x, true]), ...facts.filter((f) => f[k] && f[q]?.length >= 20).map((f) => [f[q], f[k]])])].map((x) => [flat(x[0]), x]);
     facts.forEach((f, i) => {
       if (f.stance !== 'no_tests' || f[k]) return;
-      const hit = [...known].find(([x]) => onPage(x, copies[i].passages));
-      if (hit) [f[q], f[k]] = hit;
+      if (!known.length) return;
+      const text = (texts[i] ??= flat(copies[i].passages)), hit = known.find(([x]) => text.includes(x));
+      if (hit) [f[q], f[k]] = hit[1];
     });
   }
   return facts;
@@ -67,16 +73,17 @@ const months = (ts) => yearOf(ts) * 12 + Number(ts.slice(4, 6));
 const FRESH = 24;
 
 // An "About us" page that only says "we never test" is silent on suppliers and on the law, but the policy page may still say more.
-// So silence on another page is a mention, except a full promise (step 4) that is over two years newer: then the old page has had its day.
+// So silence on another page is a mention. If no full policy was seen again for two years, the newer page counts.
 // A mention never counts as a weaker promise, and never as an exception that was dropped.
 export function settle(versions) {
   const kept = [], mentions = [];
   for (const x of [...versions].sort((a, b) => a.ts.localeCompare(b.ts))) {
     const before = kept.at(-1);
-    const silent = (x.step === 3 || (x.step === 4 && months(x.ts) - months(before?.ts ?? x.ts) <= FRESH)) && before && x.page !== before.page && (before.step > x.step || before.step === 2);
+    const silent = (x.step === 3 || x.step === 4) && before && x.page !== before.page && (before.step > x.step || before.step === 2);
     (silent ? mentions : kept).push(x);
   }
-  return { kept, mentions };
+  const last = kept.at(-1), late = (x) => x.ts > last.ts && months(x.ts) - months(last.ts) > FRESH;
+  return { kept: [...kept, ...mentions.filter(late)], mentions: mentions.filter((x) => !late(x)) };
 }
 
 // Two pages can differ without the promise having changed. "Weaker" is only said when the same page changed.

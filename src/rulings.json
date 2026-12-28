@@ -36,6 +36,12 @@
       "our brand Innisfree joined"
     ]
   },
+  "clear": [
+    "does not test finished fragrance, makeup or skincare products on animals except where required by law",
+    "conduct animal testing in the research or development of our cosmetic",
+    "Shiseido ended animal testing for cosmetic products",
+    "we require all our suppliers to fully respect the same"
+  ],
   "yes": {
     "covers_others": ["we have never tested our products on animals, do not ask third parties to do so"]
   }

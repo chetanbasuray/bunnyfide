@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agree, aboutOthers, asked, stepOf, settle, history as at } from '../src/rules.js';
+import { agree, aboutOthers, asked, clear, stepOf, settle, history as at } from '../src/rules.js';
 
 const history = (v, now = '2024-06-01') => at(v, new Date(now));
 
@@ -27,7 +27,14 @@ test('one sentence gives one answer on every copy that has it', () => {
   for (const q of ['Our products are vegan, cruelty-free and developed with effective ingredients.', 'Never tested on animals and contain no animal ingredients.']) assert.ok(!aboutOthers(q), q);
 });
 
-test('a full promise on a newer page replaces an old one after two years', () => {
+test('plain words need no second look', () => {
+  const f = (others_quote, doubts = ['covers_others: unsure']) => clear({ stance_quote: 'We do not test on animals.', others_quote, doubts });
+  assert.ok(f('nor do we ask others to test on our behalf')); assert.ok(f('or commission any outside facility to conduct tests that involve the use of animals'));
+  assert.ok(!f('Our global supply chain undergoes a rigorous audit to ensure all products comply.')); assert.ok(!f('and our ingredients have been selected based on strict criteria.'));
+  assert.ok(!f('nor do we ask others to test on our behalf', ['stance: unsure', 'covers_others: unsure']));
+});
+
+test('a newer page replaces an old one after two years', () => {
   const v = (ts, step, page) => ({ ts, step, page });
   assert.deepEqual(settle([v('20230101', 2, 'policy'), v('20260101', 4, 'faq')]).kept.map((x) => x.step), [2, 4]);
   assert.deepEqual(settle([v('20250101', 2, 'policy'), v('20260101', 4, 'faq')]).kept.map((x) => x.step), [2]);
@@ -79,7 +86,7 @@ test('a shorter mention on another page is not a weaker promise', () => {
   const all = [v('20081001', 3, 'about'), v('20140401', 5, 'policy'), v('20171101', 3, 'article'), v('20191001', 5, 'policy'), v('20210101', 3, 'about'), v('20220101', 3, 'about'), v('20231201', 5, 'policy')];
   const { kept, mentions } = settle(all);
   assert.deepEqual(kept.map((x) => x.step), [3, 5, 5, 5]); assert.equal(mentions.length, 3);
-  assert.deepEqual(settle([v('20200101', 5, 'policy'), v('20260101', 3, 'our-story')]).kept.map((x) => x.step), [5], 'also years later');
+  assert.deepEqual(settle([v('20200101', 5, 'policy'), v('20260101', 3, 'our-story')]).kept.map((x) => x.step), [5, 3], 'after two years the newer page counts');
   assert.deepEqual(settle([v('20200101', 2, 'policy'), v('20210101', 3, 'purpose'), v('20220101', 2, 'policy')]).kept.map((x) => x.step), [2, 2], 'silence does not drop an exception');
   // The same page getting shorter is a real change, and so is an exception on any page.
   assert.equal(settle([v('20200101', 5, 'policy'), v('20210101', 3, 'policy')]).mentions.length, 0);

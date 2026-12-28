@@ -146,5 +146,5 @@ export function passages(text, reach = 450, max = 6000) {
   return keep.sort((x, y) => x[0] - y[0]).map(([a, b]) => text.slice(a, b)).join('\n[...]\n');
 }
 
-const flat = (s) => s.normalize('NFKC').toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+export const flat = (s) => s.normalize('NFKC').toLowerCase().replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
 export const onPage = (quote, text) => { const q = flat(quote ?? ''); return q.length >= 12 && flat(text).includes(q); };

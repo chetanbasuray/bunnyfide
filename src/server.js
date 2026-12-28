@@ -117,6 +117,7 @@ export function createApp({ db, ai, web = createWeb({}), reading = [], token = '
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const db = openDb(process.env.DB ?? 'data/record.db');
+  listView(db); // reads every brand once, so that no visitor has to wait for it
   const reading = JSON.parse(readFileSync(new URL('../data/reading.json', import.meta.url)));
   const port = Number(process.env.PORT ?? 8080);
   createApp({ db, reading, ai: createAI({ key: process.env.NEBIUS_API_KEY, db }), web: createWeb({ key: process.env.TAVILY_API_KEY }), token: process.env.ORIGIN_TOKEN })

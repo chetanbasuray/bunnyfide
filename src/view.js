@@ -1,10 +1,21 @@
-import { agree, asked, history, settle, stepOf, STEPS } from './rules.js';
+import { agree, asked, clear, history, settle, stepOf, STEPS } from './rules.js';
 import { surt } from './archive.js';
 
 const link = (ts, url, warc) => (warc === 'live' ? url : `https://web.archive.org/web/${ts}/${/^https?:/.test(url) ? url : 'https://' + url}`);
 
+// Reading a brand's copies together takes a moment, and a page shows every sister brand too. So the result is kept until a copy is added.
+const kept = new WeakMap();
 function read(db, slug) {
-  const copies = db.all("SELECT * FROM captures WHERE slug=? AND status='ok' ORDER BY ts", slug).map((c) => ({ ...c, facts: JSON.parse(c.facts) })), facts = agree(copies);
+  if (!kept.has(db)) kept.set(db, new Map());
+  const { n, top } = db.get('SELECT count(*) n, max(rowid) top FROM captures WHERE slug=?', slug), key = `${n} ${top}`, had = kept.get(db).get(slug);
+  if (had?.key === key) return had.versions;
+  const versions = readAll(db, slug);
+  kept.get(db).set(slug, { key, versions });
+  return versions;
+}
+
+function readAll(db, slug) {
+  const copies = db.all("SELECT * FROM captures WHERE slug=? AND status IN ('ok','review') ORDER BY ts", slug).map((c) => ({ ...c, facts: JSON.parse(c.facts) })).filter((c) => c.status === 'ok' || (c.facts && clear(c.facts))), facts = agree(copies);
   return copies.map((c, i) => {
     const f = facts[i];
     const quotes = [f.stance_quote, f.legal_exception && f.legal_quote, f.covers_others && f.others_quote, f.certifier && f.certifier_quote].filter(Boolean);
@@ -31,7 +42,7 @@ export function brandView(db, slug) {
     owner: b.owner ? { ...family('SELECT * FROM brands WHERE slug=?', b.owner)[0], source: b.owner_url } : null,
     sisters: b.owner ? family('SELECT * FROM brands WHERE owner=? AND slug<>? ORDER BY name', b.owner, slug) : [],
     owns: family('SELECT * FROM brands WHERE owner=? ORDER BY name', slug),
-    unsure: db.get("SELECT count(*) n FROM captures WHERE slug=? AND status='review'", slug).n,
+    unsure: db.all("SELECT facts FROM captures WHERE slug=? AND status='review'", slug).filter((c) => !clear(JSON.parse(c.facts) ?? {})).length,
     science: science(db, b),
     sources: db.all('SELECT kind,title,url,publisher,excerpt FROM sources WHERE slug=?', slug),
   };
